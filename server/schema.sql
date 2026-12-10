@@ -103,4 +103,3 @@ CREATE INDEX IF NOT EXISTS bookings_availability ON bookings(item_id, status, st
 CREATE INDEX IF NOT EXISTS bookings_borrower ON bookings(borrower_id);
 CREATE INDEX IF NOT EXISTS notifications_recipient ON notifications(recipient_id, is_read);
 CREATE INDEX IF NOT EXISTS booking_events_booking ON booking_events(booking_id, id);
-PRAGMA user_version = 2;

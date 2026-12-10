@@ -3,7 +3,11 @@ import { database } from './storage.js';
 
 export async function openDatabase(filename, options = {}) {
   const db = database({ filename, ...options });
-  try { await db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')); }
+  try {
+    await db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+    // Turso does not allow writes to SQLite header pragmas. The DDL is idempotent.
+    if (!options.url) await db.exec('PRAGMA user_version = 2');
+  }
   catch (error) { await db.close(); throw error; }
   return db;
 }
