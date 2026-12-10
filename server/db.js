@@ -1,20 +1,19 @@
-import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { database } from './storage.js';
 
-export function openDatabase(filename) {
-  if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive: true });
-  const db = new DatabaseSync(filename);
-  db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+export async function openDatabase(filename, options = {}) {
+  const db = database({ filename, ...options });
+  try { await db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')); }
+  catch (error) { await db.close(); throw error; }
   return db;
 }
 
-export async function seedDatabase(db, hashPassword) {
-  if (db.prepare('SELECT count(*) AS count FROM categories').get().count) return;
+export async function seedDatabase(db, hashPassword, { demo = true } = {}) {
+  if ((await db.prepare('SELECT count(*) AS count FROM categories').get()).count) return;
 
-  const passwordHash = await hashPassword('BorrowBox24!');
-  db.exec('BEGIN');
-  try {
+  const passwordHash = demo ? await hashPassword('BorrowBox24!') : null;
+  await db.transaction(async () => {
+    if ((await db.prepare('SELECT count(*) AS count FROM categories').get()).count) return;
     const category = db.prepare('INSERT INTO categories (slug, name_en, name_ru) VALUES (?, ?, ?)');
     for (const row of [
       ['study', 'Study essentials', 'Для учёбы'],
@@ -22,17 +21,18 @@ export async function seedDatabase(db, hashPassword) {
       ['tools', 'Tools & home', 'Инструменты и дом'],
       ['outdoors', 'Outdoors', 'Отдых на природе'],
       ['hobbies', 'Hobbies', 'Хобби'],
-    ]) category.run(...row);
+    ]) (await category.run(...row));
     const location = db.prepare('INSERT INTO locations (name_en, name_ru) VALUES (?, ?)');
     for (const row of [
       ['Main campus', 'Главный кампус'], ['Student residence', 'Общежитие'],
       ['Library', 'Библиотека'], ['Sports center', 'Спортивный центр'],
-    ]) location.run(...row);
+    ]) (await location.run(...row));
 
+    if (!demo) return;
     const user = db.prepare('INSERT INTO users (name, email, password_hash, bio) VALUES (?, ?, ?, ?)');
-    user.run('Saken Ayan', 'ayan@borrowbox.test', passwordHash, 'Happy to lend the things I use between classes.');
-    user.run('Insar Batyrgeldi', 'insar@borrowbox.test', passwordHash, 'Usually around the main campus.');
-    user.run('Demo member', 'member@borrowbox.test', passwordHash, 'Sample account for trying the catalog.');
+    (await user.run('Saken Ayan', 'ayan@borrowbox.test', passwordHash, 'Happy to lend the things I use between classes.'));
+    (await user.run('Insar Batyrgeldi', 'insar@borrowbox.test', passwordHash, 'Usually around the main campus.'));
+    (await user.run('Demo member', 'member@borrowbox.test', passwordHash, 'Sample account for trying the catalog.'));
 
     const item = db.prepare(`INSERT INTO items
       (owner_id, category_id, location_id, title, description, condition, max_days, art)
@@ -47,10 +47,6 @@ export async function seedDatabase(db, hashPassword) {
       [1, 1, 3, 'Adjustable laptop stand', 'A folding stand for studying at a desk. Fits most 13 to 15 inch laptops. / Складная подставка для ноутбуков с диагональю 13–15 дюймов.', 'like_new', 7, 'stand'],
       [2, 4, 4, 'Badminton set', 'Two rackets and three shuttlecocks in a carry bag. / Две ракетки и три волана в чехле.', 'good', 3, 'rackets'],
     ];
-    for (const row of samples) item.run(...row);
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
+    for (const row of samples) (await item.run(...row));
+  });
 }

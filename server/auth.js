@@ -28,23 +28,23 @@ function cookieToken(req) {
     .find(value => value.startsWith('borrowbox_session='))?.slice('borrowbox_session='.length);
 }
 
-export function currentUser(db, req) {
+export async function currentUser(db, req) {
   const token = cookieToken(req);
   if (!token) return null;
-  return db.prepare(`SELECT users.* FROM sessions JOIN users ON users.id = sessions.user_id
-    WHERE sessions.token_hash = ? AND sessions.expires_at > ?`).get(digest(token), Date.now()) || null;
+  return (await db.prepare(`SELECT users.* FROM sessions JOIN users ON users.id = sessions.user_id
+    WHERE sessions.token_hash = ? AND sessions.expires_at > ?`).get(digest(token), Date.now())) || null;
 }
 
-export function startSession(db, res, userId) {
+export async function startSession(db, res, userId) {
   const token = randomBytes(32).toString('hex');
-  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
-  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
-    .run(digest(token), userId, Date.now() + lifetime);
-  res.setHeader('Set-Cookie', `borrowbox_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${lifetime / 1000}${process.env.COOKIE_SECURE === '1' ? '; Secure' : ''}`);
+  (await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now()));
+  (await db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+    .run(digest(token), userId, Date.now() + lifetime));
+  res.setHeader('Set-Cookie', `borrowbox_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${lifetime / 1000}${process.env.COOKIE_SECURE === '1' || process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
 }
 
-export function endSession(db, req, res) {
+export async function endSession(db, req, res) {
   const token = cookieToken(req);
-  if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(token));
-  res.setHeader('Set-Cookie', 'borrowbox_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
+  if (token) (await db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(token)));
+  res.setHeader('Set-Cookie', `borrowbox_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${process.env.COOKIE_SECURE === '1' || process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
 }

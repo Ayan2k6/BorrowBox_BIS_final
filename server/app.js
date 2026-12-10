@@ -29,23 +29,23 @@ function signedIn(user) {
   return user;
 }
 
-function ownedItem(db, id, user) {
+async function ownedItem(db, id, user) {
   signedIn(user);
-  const item = db.prepare('SELECT * FROM items WHERE id = ?').get(id);
+  const item = (await db.prepare('SELECT * FROM items WHERE id = ?').get(id));
   if (!item) throw new HttpError(404, 'item_not_found');
   if (item.owner_id !== user.id) throw new HttpError(403, 'not_your_item');
   return item;
 }
 
-function itemInput(db, body) {
+async function itemInput(db, body) {
   const result = {
     title: text(body.title, 3, 90), description: text(body.description, 15, 1500),
     category_id: positiveId(body.category_id), location_id: positiveId(body.location_id),
     condition: body.condition, max_days: positiveId(body.max_days),
   };
   if (!conditions.includes(result.condition) || result.max_days > 30
-    || !db.prepare('SELECT id FROM categories WHERE id = ?').get(result.category_id)
-    || !db.prepare('SELECT id FROM locations WHERE id = ?').get(result.location_id)) {
+    || !(await db.prepare('SELECT id FROM categories WHERE id = ?').get(result.category_id))
+    || !(await db.prepare('SELECT id FROM locations WHERE id = ?').get(result.location_id))) {
     throw new HttpError(400, 'invalid_fields');
   }
   if (body.active !== undefined && typeof body.active !== 'boolean') throw new HttpError(400, 'invalid_fields');
@@ -61,13 +61,24 @@ function credentials(body) {
   return { email, password: body.password };
 }
 
-export async function createApp({ databasePath = ':memory:', seed = true } = {}) {
-  const db = openDatabase(databasePath);
-  if (seed) await seedDatabase(db, hashPassword);
+export async function createApp({ databasePath = ':memory:', databaseUrl, databaseAuthToken, fetchImpl, seed = true, demo = process.env.NODE_ENV !== 'production', production = false } = {}) {
+  if (production && !databaseUrl) throw new Error('Public hosting requires TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.');
+  const db = await openDatabase(databasePath, { url: databaseUrl, authToken: databaseAuthToken, fetchImpl });
+  if (seed) await seedDatabase(db, hashPassword, { demo });
+  if (!demo) {
+    // Refuse an accidentally uploaded local demo database on the public service.
+    for (const email of ['ayan@borrowbox.test', 'insar@borrowbox.test', 'member@borrowbox.test']) {
+      const account = (await db.prepare('SELECT password_hash FROM users WHERE email = ?').get(email));
+      if (account && await checkPassword('BorrowBox24!', account.password_hash)) {
+        (await db.close());
+        throw new Error('Public mode requires a database without the known local demo passwords.');
+      }
+    }
+  }
   const attempts = new Map();
   const dummyHash = await hashPassword('UnusedDummyPassword24!');
-  const getItem = (id, userId = 0) => {
-    const row = db.prepare(`SELECT ${columns} ${joins} WHERE i.id = ?`).get(userId, id);
+  const getItem = async (id, userId = 0) => {
+    const row = (await db.prepare(`SELECT ${columns} ${joins} WHERE i.id = ?`).get(userId, id));
     return row ? presentItem(row) : null;
   };
 
@@ -90,6 +101,10 @@ export async function createApp({ databasePath = ':memory:', seed = true } = {})
       const url = new URL(req.url, 'http://localhost');
       const path = url.pathname;
       const method = req.method;
+      if (path === '/healthz' && method === 'GET') {
+        await db.prepare('SELECT 1 AS ok').get();
+        return sendJson(res, 200, { ok: true });
+      }
       // Same-origin JSON requests keep cookie-authenticated mutations out of other sites.
       if (!['GET', 'HEAD'].includes(method)) {
         if (req.headers['sec-fetch-site'] === 'cross-site') throw new HttpError(403, 'invalid_origin');
@@ -99,15 +114,15 @@ export async function createApp({ databasePath = ':memory:', seed = true } = {})
         }
         if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'json_required');
       }
-      const user = currentUser(db, req);
+      const user = (await currentUser(db, req));
       if (await lendingRoutes({ db, req, res, path, method, user, signedIn, itemInput, getItem })) return;
 
       if (path === '/api/me' && method === 'GET') return sendJson(res, 200, { user: publicUser(user) });
       if (path === '/api/meta' && method === 'GET') {
         return sendJson(res, 200, {
-          categories: db.prepare('SELECT * FROM categories ORDER BY id').all(),
-          locations: db.prepare('SELECT * FROM locations ORDER BY id').all(), conditions,
-          features: { catalog: true, bookings: true, admin: true },
+          categories: (await db.prepare('SELECT * FROM categories ORDER BY id').all()),
+          locations: (await db.prepare('SELECT * FROM locations ORDER BY id').all()), conditions,
+          features: { catalog: true, bookings: true, admin: true, demo_accounts: demo },
         });
       }
       if (path === '/api/auth/register' && method === 'POST') {
@@ -117,25 +132,25 @@ export async function createApp({ databasePath = ':memory:', seed = true } = {})
         const name = text(body.name, 2, 70);
         const passwordHash = await hashPassword(password);
         let id;
-        try { id = Number(db.prepare('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)').run(name, email, passwordHash).lastInsertRowid); }
+        try { id = Number((await db.prepare('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)').run(name, email, passwordHash)).lastInsertRowid); }
         catch (error) {
           if (error.code?.includes('SQLITE_CONSTRAINT') || error.message.includes('UNIQUE')) throw new HttpError(409, 'email_taken');
           throw error;
         }
-        startSession(db, res, id);
-        return sendJson(res, 201, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)) });
+        (await startSession(db, res, id));
+        return sendJson(res, 201, { user: publicUser((await db.prepare('SELECT * FROM users WHERE id = ?').get(id))) });
       }
       if (path === '/api/auth/login' && method === 'POST') {
         limitLogin(req);
         const { email, password } = credentials(await readJson(req));
-        const account = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+        const account = (await db.prepare('SELECT * FROM users WHERE email = ?').get(email));
         const correct = await checkPassword(password, account?.password_hash || dummyHash);
         if (!account || !correct) throw new HttpError(401, 'wrong_credentials');
-        startSession(db, res, account.id);
+        (await startSession(db, res, account.id));
         return sendJson(res, 200, { user: publicUser(account) });
       }
       if (path === '/api/auth/logout' && method === 'POST') {
-        endSession(db, req, res);
+        (await endSession(db, req, res));
         return sendJson(res, 200, { ok: true });
       }
       if (path === '/api/me' && method === 'PATCH') {
@@ -143,16 +158,16 @@ export async function createApp({ databasePath = ':memory:', seed = true } = {})
         const body = await readJson(req);
         const name = text(body.name, 2, 70);
         const bio = text(body.bio ?? '', 0, 240);
-        db.prepare('UPDATE users SET name = ?, bio = ? WHERE id = ?').run(name, bio, user.id);
-        return sendJson(res, 200, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(user.id)) });
+        (await db.prepare('UPDATE users SET name = ?, bio = ? WHERE id = ?').run(name, bio, user.id));
+        return sendJson(res, 200, { user: publicUser((await db.prepare('SELECT * FROM users WHERE id = ?').get(user.id))) });
       }
       if (path === '/api/search' && method === 'GET') {
         const q = (url.searchParams.get('q') || '').trim().slice(0, 100).toLowerCase();
         // JS lowercasing also handles Cyrillic, unlike SQLite's default LOWER().
         const matches = value => value.toLowerCase().includes(q);
         return sendJson(res, 200, {
-          categories: q ? db.prepare('SELECT * FROM categories').all().filter(row => matches(`${row.name_en} ${row.name_ru}`)) : [],
-          locations: q ? db.prepare('SELECT * FROM locations').all().filter(row => matches(`${row.name_en} ${row.name_ru}`)) : [],
+          categories: q ? (await db.prepare('SELECT * FROM categories').all()).filter(row => matches(`${row.name_en} ${row.name_ru}`)) : [],
+          locations: q ? (await db.prepare('SELECT * FROM locations').all()).filter(row => matches(`${row.name_en} ${row.name_ru}`)) : [],
         });
       }
       if (['/api/items', '/api/my/items', '/api/favorites'].includes(path) && method === 'GET') {
@@ -170,7 +185,7 @@ export async function createApp({ databasePath = ':memory:', seed = true } = {})
           if (!conditions.includes(url.searchParams.get('condition'))) throw new HttpError(400, 'invalid_fields');
           where += ' AND i.condition = ?'; params.push(url.searchParams.get('condition'));
         }
-        let rows = db.prepare(`SELECT ${columns} ${joins} WHERE ${where} ORDER BY i.id DESC`).all(user?.id || 0, ...params);
+        let rows = (await db.prepare(`SELECT ${columns} ${joins} WHERE ${where} ORDER BY i.id DESC`).all(user?.id || 0, ...params));
         const q = (url.searchParams.get('q') || '').trim().slice(0, 100).toLowerCase();
         if (q) rows = rows.filter(row => [row.title, row.description, row.category_en, row.category_ru, row.location_en, row.location_ru].some(value => value.toLowerCase().includes(q)));
         if (url.searchParams.get('sort') === 'title') rows.sort((a, b) => a.title.localeCompare(b.title));
@@ -181,57 +196,54 @@ export async function createApp({ databasePath = ':memory:', seed = true } = {})
       if (path === '/api/items' && method === 'POST') {
         signedIn(user);
         const body = await readJson(req);
-        const input = itemInput(db, body);
+        const input = (await itemInput(db, body));
         const photo = parsePhoto(body.imageData);
-        db.exec('BEGIN');
-        try {
-          const id = Number(db.prepare(`INSERT INTO items (owner_id, category_id, location_id, title, description, condition, max_days)
-            VALUES (?, ?, ?, ?, ?, ?, ?)`).run(user.id, input.category_id, input.location_id, input.title, input.description, input.condition, input.max_days).lastInsertRowid);
-          if (photo) db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(id, photo.mime, photo.bytes);
-          db.exec('COMMIT');
-          return sendJson(res, 201, { item: getItem(id, user.id) });
-        } catch (error) { db.exec('ROLLBACK'); throw error; }
+        const id = await db.transaction(async () => {
+          const id = Number((await db.prepare(`INSERT INTO items (owner_id, category_id, location_id, title, description, condition, max_days)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`).run(user.id, input.category_id, input.location_id, input.title, input.description, input.condition, input.max_days)).lastInsertRowid);
+          if (photo) (await db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(id, photo.mime, photo.bytes));
+          return id;
+        });
+        return sendJson(res, 201, { item: (await getItem(id, user.id)) });
       }
       const itemRoute = /^\/api\/items\/(\d+)$/.exec(path);
       if (itemRoute) {
         const id = positiveId(itemRoute[1]);
         if (method === 'GET') {
-          const item = getItem(id, user?.id);
+          const item = (await getItem(id, user?.id));
           if (!item || (!item.active && item.owner_id !== user?.id)) throw new HttpError(404, 'item_not_found');
           return sendJson(res, 200, { item });
         }
         if (method === 'PATCH') {
-          const existing = ownedItem(db, id, user);
+          const existing = (await ownedItem(db, id, user));
           const body = await readJson(req);
-          const input = itemInput(db, { ...existing, ...body, active: body.active });
+          const input = (await itemInput(db, { ...existing, ...body, active: body.active }));
           const photo = body.imageData === undefined ? undefined : parsePhoto(body.imageData);
-          db.exec('BEGIN');
-          try {
-            db.prepare(`UPDATE items SET title = ?, description = ?, category_id = ?, location_id = ?, condition = ?, max_days = ?,
-              active = ?, updated_at = datetime('now') WHERE id = ?`).run(input.title, input.description, input.category_id, input.location_id, input.condition, input.max_days, body.active === undefined ? existing.active : Number(body.active), id);
+          await db.transaction(async () => {
+            (await db.prepare(`UPDATE items SET title = ?, description = ?, category_id = ?, location_id = ?, condition = ?, max_days = ?,
+              active = ?, updated_at = datetime('now') WHERE id = ?`).run(input.title, input.description, input.category_id, input.location_id, input.condition, input.max_days, body.active === undefined ? existing.active : Number(body.active), id));
             if (photo !== undefined) {
-              db.prepare('DELETE FROM item_photos WHERE item_id = ?').run(id);
-              if (photo) db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(id, photo.mime, photo.bytes);
+              (await db.prepare('DELETE FROM item_photos WHERE item_id = ?').run(id));
+              if (photo) (await db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(id, photo.mime, photo.bytes));
             }
-            db.exec('COMMIT');
-            return sendJson(res, 200, { item: getItem(id, user.id) });
-          } catch (error) { db.exec('ROLLBACK'); throw error; }
+          });
+          return sendJson(res, 200, { item: (await getItem(id, user.id)) });
         }
       }
       const favoriteRoute = /^\/api\/favorites\/(\d+)$/.exec(path);
       if (favoriteRoute && ['PUT', 'DELETE'].includes(method)) {
         signedIn(user);
         const id = positiveId(favoriteRoute[1]);
-        const item = getItem(id, user.id);
+        const item = (await getItem(id, user.id));
         if (!item || !item.active) throw new HttpError(404, 'item_not_found');
-        if (method === 'PUT') db.prepare('INSERT OR IGNORE INTO favorites (user_id, item_id) VALUES (?, ?)').run(user.id, id);
-        else db.prepare('DELETE FROM favorites WHERE user_id = ? AND item_id = ?').run(user.id, id);
+        if (method === 'PUT') (await db.prepare('INSERT OR IGNORE INTO favorites (user_id, item_id) VALUES (?, ?)').run(user.id, id));
+        else (await db.prepare('DELETE FROM favorites WHERE user_id = ? AND item_id = ?').run(user.id, id));
         return sendJson(res, 200, { saved: method === 'PUT' });
       }
       const mediaRoute = /^\/media\/(\d+)$/.exec(path);
       if (mediaRoute && method === 'GET') {
-        const photo = db.prepare(`SELECT p.* FROM item_photos p JOIN items i ON i.id = p.item_id
-          WHERE p.id = ? AND (i.active = 1 OR i.owner_id = ? OR ? = 'admin')`).get(positiveId(mediaRoute[1]), user?.id || 0, user?.role || '');
+        const photo = (await db.prepare(`SELECT p.* FROM item_photos p JOIN items i ON i.id = p.item_id
+          WHERE p.id = ? AND (i.active = 1 OR i.owner_id = ? OR ? = 'admin')`).get(positiveId(mediaRoute[1]), user?.id || 0, user?.role || ''));
         if (!photo) throw new HttpError(404, 'item_not_found');
         res.writeHead(200, { 'Content-Type': photo.mime_type, 'Cache-Control': 'private, no-store' });
         return res.end(photo.bytes);
