@@ -42,7 +42,7 @@ function header() {
 
 function footer() {
   return `<footer class="site-footer"><div><a class="footer-brand" href="#explore">${icon('box')} BorrowBox</a><p>${t('footerText')}</p></div>
-    <div class="footer-end"><a href="#about">${t('about')}</a><p>${t('team')}</p><small>${t('sample')}</small></div></footer>`;
+    <div class="footer-end"><a href="#about">${t('about')}</a><p>${t('team')}</p>${state.meta?.features.demo_accounts ? `<small>${t('sample')}</small>` : ''}</div></footer>`;
 }
 
 function hero() {
@@ -156,7 +156,7 @@ function authDialog(register = false) {
     <form id="auth-form" class="stack-form" novalidate data-register="${register}">${register ? `<label>${t('name')}<input name="name" autocomplete="name" maxlength="70" required></label>` : ''}
     <label>${t('email')}<input name="email" type="email" autocomplete="email" maxlength="254" required></label><label>${t('password')}<input name="password" type="password" autocomplete="${register ? 'new-password' : 'current-password'}" minlength="8" maxlength="128" required></label>${register ? `<small>${t('passwordHint')}</small>` : ''}
     <p class="form-error" role="alert"></p><button class="button primary wide" type="submit">${t(register ? 'register' : 'login')}</button>
-    ${!register ? button(t('demo'), 'demo', 'button secondary wide') : ''}</form><p class="auth-switch">${t(register ? 'haveAccount' : 'noAccount')} ${button(t(register ? 'login' : 'register'), register ? 'login' : 'register', 'text-button')}</p>`);
+    ${!register && state.meta.features.demo_accounts ? button(t('demo'), 'demo', 'button secondary wide') : ''}</form><p class="auth-switch">${t(register ? 'haveAccount' : 'noAccount')} ${button(t(register ? 'login' : 'register'), register ? 'login' : 'register', 'text-button')}</p>`);
 }
 
 function profileDialog() {
