@@ -14,7 +14,7 @@ async function start(t, databasePath = ':memory:') {
     if (closed) return;
     closed = true;
     await new Promise(resolve => server.close(resolve));
-    db.close();
+    (await db.close());
   };
   t.after(close);
   function client() {
@@ -60,7 +60,7 @@ test('registration hashes passwords, starts a session and ignores role escalatio
   assert.equal(result.data.user.password_hash, undefined);
   assert.ok(result.headers.get('set-cookie').includes('HttpOnly'));
   assert.ok(result.headers.get('set-cookie').includes('SameSite=Lax'));
-  const row = app.db.prepare('SELECT * FROM users WHERE email = ?').get(newUser.email);
+  const row = (await app.db.prepare('SELECT * FROM users WHERE email = ?').get(newUser.email));
   assert.notEqual(row.password_hash, newUser.password);
   assert.ok(row.password_hash.includes(':'));
   assert.equal((await request('/api/me')).data.user.name, newUser.name);
@@ -72,12 +72,12 @@ test('login rejects incorrect credentials and logout invalidates the session', a
   const request = app.client();
   assert.equal((await request('/api/auth/login', 'POST', { email: 'ayan@borrowbox.test', password: 'WrongPassword!' })).status, 401);
   assert.equal((await request('/api/auth/login', 'POST', { email: 'ayan@borrowbox.test', password: 'BorrowBox24!' })).status, 200);
-  const sessions = app.db.prepare('SELECT token_hash FROM sessions').all();
+  const sessions = (await app.db.prepare('SELECT token_hash FROM sessions').all());
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0].token_hash.length, 64);
   assert.equal((await request('/api/auth/logout', 'POST', {})).status, 200);
   assert.equal((await request('/api/me')).data.user, null);
-  assert.equal(app.db.prepare('SELECT count(*) AS count FROM sessions').get().count, 0);
+  assert.equal((await app.db.prepare('SELECT count(*) AS count FROM sessions').get()).count, 0);
 });
 
 test('anonymous users cannot publish; members cannot edit another owner’s item', async t => {
@@ -169,7 +169,7 @@ test('cross-origin writes are rejected before changing data', async t => {
   const app = await start(t);
   const request = app.client();
   assert.equal((await request('/api/auth/register', 'POST', newUser, { Origin: 'https://other.example' })).status, 403);
-  assert.equal(app.db.prepare('SELECT count(*) AS count FROM users').get().count, 3);
+  assert.equal((await app.db.prepare('SELECT count(*) AS count FROM users').get()).count, 3);
 });
 
 test('pagination is stable and search text cannot change the SQL query', async t => {
