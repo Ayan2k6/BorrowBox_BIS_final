@@ -46,7 +46,7 @@ The SQLite database is created in `data/borrowbox.sqlite` on first launch. Listi
 
 ## Work split
 
-This milestone covers Saken Ayan's first half. Insar continues from the same project.
+Both parts are integrated. Saken Ayan built the catalog and accounts; Insar Batyrgeldi added the lending workflow and administration.
 
 | Saken Ayan: first half | Insar Batyrgeldi: second half |
 | --- | --- |
@@ -59,7 +59,7 @@ This milestone covers Saken Ayan's first half. Insar continues from the same pro
 | Image upload and private favorites | Final integration and full demonstration |
 | English and Russian interface | Translations for the new screens |
 
-Both teammates should understand the database relationships, test their own changes and rehearse the final presentation together. The complete final project still needs Insar's modules.
+Both teammates should understand the database relationships and rehearse the final presentation together. The test suite covers both parts and their integration.
 
 ## Current behavior
 
@@ -69,7 +69,21 @@ Photos accept JPG, PNG or WebP up to 2 MB. The server checks the file signature 
 
 A member can lend their own item and borrow someone else's item. Borrower and owner are use-case roles. The stored account roles are `member` and `admin`; registration always creates a member.
 
-Booking and admin endpoints are intentionally not implemented in this milestone. The catalog does not pretend to accept reservations. See [Insar's handoff](docs/INSAR_HANDOFF.md).
+Members can request another member's active item, follow their bookings, read notifications and leave one review after return. Owners approve or decline requests and confirm pickup and return. Both dates are included, in UTC. Pending requests do not reserve dates; approved and picked-up bookings do. Conflicting approvals are rejected inside a SQLite write transaction.
+
+Administrators have a separate panel with listing CRUD, including owner selection, archive and restore. Deletion removes a listing with no booking history; items with history must be archived and keep their owner. This preserves bookings, events and reviews.
+
+### Enable a local administrator
+
+Start the app once to create the demo accounts, then run this trusted local command:
+
+```sh
+node server/set-role.js insar@borrowbox.test admin
+```
+
+Refresh the page or sign in again to see **Admin**. Public registration and profile editing cannot grant this role. To demote an administrator, use the same command with `member`; it refuses to remove the last administrator. There is no public role-changing endpoint. No demo account receives admin rights automatically.
+
+Existing databases receive four additional tables automatically on startup. Existing accounts, listings, photos, favorites and sessions are retained. See [lending API](docs/LENDING_API.md) and [demo checklist](docs/FINAL_DEMO.md).
 
 ## Code map
 
@@ -81,13 +95,18 @@ Booking and admin endpoints are intentionally not implemented in this milestone.
 | `server/db.js` | Database setup and sample records |
 | `server/schema.sql` | Current tables, keys and indexes |
 | `server/http.js` | JSON, field and image validation |
+| `server/lending.js` | Bookings, notifications, reviews and administrator routes |
+| `server/set-role.js` | Trusted local role maintenance |
 | `public/js/app.js` | Screens, forms and user interactions |
 | `public/js/i18n.js` | English and Russian interface text |
+| `public/js/lending-ui.js` | Booking, notification and admin screens |
+| `public/js/lending-messages.js` | English and Russian text for part two |
 | `public/js/api.js` | Browser requests to the server |
 | `public/js/icons.js` | Small interface icons |
 | `public/styles.css` | Responsive page styles |
 | `public/assets/` | Local sample illustrations |
 | `tests/app.test.js` | Server integration checks |
+| `tests/lending.test.js` | Full lending flow, permissions, dates, migration and admin CRUD |
 | `docs/` | Project brief, diagrams and handoff |
 
 ## Working together

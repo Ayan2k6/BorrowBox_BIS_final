@@ -12,11 +12,12 @@ rectangle BorrowBox {
   usecase "Save an item\n[part 1]" as Save
   usecase "Publish or edit a listing\n[part 1]" as Publish
   usecase "Pause or restore a listing\n[part 1]" as Pause
-  usecase "Request a booking\n[planned: part 2]" as Request
-  usecase "Approve or reject a request\n[planned: part 2]" as Approve
-  usecase "Confirm pickup and return\n[planned: part 2]" as Return
-  usecase "Leave a review\n[planned: part 2]" as Review
-  usecase "Manage users, items,\ncategories and places\n[planned: part 2]" as Manage
+  usecase "Request or cancel a booking\n[part 2]" as Request
+  usecase "Approve or reject a request\n[part 2]" as Approve
+  usecase "Confirm pickup and return\n[part 2]" as Return
+  usecase "Leave a review after return\n[part 2]" as Review
+  usecase "Create, inspect, edit, archive\nand delete listings [part 2]" as Manage
+  usecase "Read notifications and\nbooking history [part 2]" as Notice
 }
 
 Borrower --> Account
@@ -24,19 +25,20 @@ Borrower --> Search
 Borrower --> Details
 Borrower --> Save
 Borrower --> Request
-Borrower --> Return
 Borrower --> Review
+Borrower --> Notice
 Owner --> Account
 Owner --> Publish
 Owner --> Pause
 Owner --> Approve
 Owner --> Return
+Owner --> Notice
 Admin --> Account
 Admin --> Manage
 
 note bottom of BorrowBox
 One member can act as borrower and item owner.
 Administrator requires a separate server-checked permission.
-Part 2 cases are design only in this milestone.
+All shown cases are implemented. Only the owner confirms handovers.
 end note
 @enduml

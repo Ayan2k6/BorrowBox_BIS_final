@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { openDatabase, seedDatabase } from './db.js';
 import { hashPassword, checkPassword, currentUser, publicUser, startSession, endSession } from './auth.js';
 import { HttpError, readJson, sendJson, text, positiveId, parsePhoto } from './http.js';
+import { lendingRoutes } from './lending.js';
 
 const publicRoot = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -99,13 +100,14 @@ export async function createApp({ databasePath = ':memory:', seed = true } = {})
         if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'json_required');
       }
       const user = currentUser(db, req);
+      if (await lendingRoutes({ db, req, res, path, method, user, signedIn, itemInput, getItem })) return;
 
       if (path === '/api/me' && method === 'GET') return sendJson(res, 200, { user: publicUser(user) });
       if (path === '/api/meta' && method === 'GET') {
         return sendJson(res, 200, {
           categories: db.prepare('SELECT * FROM categories ORDER BY id').all(),
           locations: db.prepare('SELECT * FROM locations ORDER BY id').all(), conditions,
-          features: { catalog: true, bookings: false, admin: false },
+          features: { catalog: true, bookings: true, admin: true },
         });
       }
       if (path === '/api/auth/register' && method === 'POST') {
@@ -201,7 +203,7 @@ export async function createApp({ databasePath = ':memory:', seed = true } = {})
         if (method === 'PATCH') {
           const existing = ownedItem(db, id, user);
           const body = await readJson(req);
-          const input = itemInput(db, { ...existing, ...body });
+          const input = itemInput(db, { ...existing, ...body, active: body.active });
           const photo = body.imageData === undefined ? undefined : parsePhoto(body.imageData);
           db.exec('BEGIN');
           try {
@@ -229,7 +231,7 @@ export async function createApp({ databasePath = ':memory:', seed = true } = {})
       const mediaRoute = /^\/media\/(\d+)$/.exec(path);
       if (mediaRoute && method === 'GET') {
         const photo = db.prepare(`SELECT p.* FROM item_photos p JOIN items i ON i.id = p.item_id
-          WHERE p.id = ? AND (i.active = 1 OR i.owner_id = ?)`).get(positiveId(mediaRoute[1]), user?.id || 0);
+          WHERE p.id = ? AND (i.active = 1 OR i.owner_id = ? OR ? = 'admin')`).get(positiveId(mediaRoute[1]), user?.id || 0, user?.role || '');
         if (!photo) throw new HttpError(404, 'item_not_found');
         res.writeHead(200, { 'Content-Type': photo.mime_type, 'Cache-Control': 'private, no-store' });
         return res.end(photo.bytes);

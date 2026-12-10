@@ -63,3 +63,45 @@ CREATE TABLE IF NOT EXISTS favorites (
 CREATE INDEX IF NOT EXISTS items_owner ON items(owner_id);
 CREATE INDEX IF NOT EXISTS items_catalog ON items(active, category_id, location_id);
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+
+-- Additive, idempotent migration: existing accounts, listings and sessions survive.
+CREATE TABLE IF NOT EXISTS bookings (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE RESTRICT,
+  borrower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL CHECK (end_date >= start_date),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'cancelled', 'borrowed', 'returned')),
+  message TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS booking_events (
+  id INTEGER PRIMARY KEY,
+  booking_id INTEGER NOT NULL REFERENCES bookings(id) ON DELETE RESTRICT,
+  actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  old_status TEXT,
+  new_status TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY,
+  recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  booking_id INTEGER NOT NULL REFERENCES bookings(id) ON DELETE RESTRICT,
+  message_key TEXT NOT NULL,
+  is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS reviews (
+  id INTEGER PRIMARY KEY,
+  booking_id INTEGER NOT NULL UNIQUE REFERENCES bookings(id) ON DELETE RESTRICT,
+  author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS bookings_availability ON bookings(item_id, status, start_date, end_date);
+CREATE INDEX IF NOT EXISTS bookings_borrower ON bookings(borrower_id);
+CREATE INDEX IF NOT EXISTS notifications_recipient ON notifications(recipient_id, is_read);
+CREATE INDEX IF NOT EXISTS booking_events_booking ON booking_events(booking_id, id);
+PRAGMA user_version = 2;

@@ -1,6 +1,6 @@
 # Current database
 
-The database contains seven tables. Six describe accounts, the catalog and saved items; sessions handles sign-in. IDs are SQLite integer primary keys, except the session token hash and the composite favorites key.
+The database contains eleven tables: accounts, sessions, catalog tables, favorites and four lending tables. IDs are SQLite integer primary keys, except the session token hash and the composite favorites key.
 
 ```mermaid
 erDiagram
@@ -68,4 +68,57 @@ Each item has one owner, one category and one pickup location. An item may have 
 
 The server creates the database using server/schema.sql. Foreign keys are enabled. It uses parameterized queries for user input. Pausing an item changes active; it does not remove its record.
 
-The final model will add bookings, booking_events, notifications and reviews. See INSAR_HANDOFF.md. Add those tables to the final presentation diagram after implementing them.
+## Lending relationships
+
+```mermaid
+erDiagram
+    users ||--o{ bookings : borrows
+    items ||--o{ bookings : requested
+    bookings ||--|{ booking_events : records
+    users ||--o{ booking_events : acts
+    bookings ||--o{ notifications : triggers
+    users ||--o{ notifications : receives
+    bookings ||--o| reviews : reviewed
+    users ||--o{ reviews : writes
+    bookings {
+        INTEGER id PK
+        INTEGER item_id FK
+        INTEGER borrower_id FK
+        TEXT start_date
+        TEXT end_date
+        TEXT status
+        TEXT message
+        TEXT created_at
+        TEXT updated_at
+    }
+    booking_events {
+        INTEGER id PK
+        INTEGER booking_id FK
+        INTEGER actor_id FK
+        TEXT old_status
+        TEXT new_status
+        TEXT created_at
+    }
+    notifications {
+        INTEGER id PK
+        INTEGER recipient_id FK
+        INTEGER booking_id FK
+        TEXT message_key
+        INTEGER is_read
+        TEXT created_at
+    }
+    reviews {
+        INTEGER id PK
+        INTEGER booking_id FK,UK
+        INTEGER author_id FK
+        INTEGER rating
+        TEXT comment
+        TEXT created_at
+    }
+```
+
+The owner comes from `items.owner_id`; a listing with booking history cannot change owner or be deleted. Archive it with `active=false`. Reviews are unique per booking and require the borrower and a confirmed return. Booking events include the initial request and every successful transition; failed operations add no event or notification.
+
+Both calendar dates are included. Approved and borrowed bookings block overlapping periods. Creation and approval use `BEGIN IMMEDIATE`, with all checks and writes inside a synchronous transaction. No request awaits external work while holding that transaction.
+
+The schema migration adds tables and indexes with `IF NOT EXISTS`, then sets `user_version=2`. It does not rebuild existing tables or replace data. The integration suite opens an old seven-table database, exercises the new workflow, reopens it and checks foreign-key integrity.
