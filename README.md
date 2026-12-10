@@ -2,8 +2,10 @@
 
 A campus website for sharing things people only need occasionally: calculators, tools, a tent or a projector.
 
-**Team:** Saken Ayan and Insar Batyrgeldi  
-**Course:** Basics of Information Systems  
+**Team:** Saken Ayan and Insar Batyrgeldi
+
+**Course:** Basics of Information Systems
+
 **Repository:** https://github.com/Ayan2k6/BorrowBox_BIS_final
 
 ## Run locally
