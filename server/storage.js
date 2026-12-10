@@ -111,7 +111,7 @@ export function database({ filename = ':memory:', url, authToken, fetchImpl } = 
   } else {
     if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive: true });
     const sqlite = new DatabaseSync(filename);
-    sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+    sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
     engine = {
       async execute(sql, args = []) {
         const stmt = sqlite.prepare(sql);
