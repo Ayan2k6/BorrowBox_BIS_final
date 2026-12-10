@@ -15,8 +15,8 @@ This is the project hypothesis. We have not conducted a user survey or measured 
 1. Give members a searchable catalog with categories, pickup locations and clear item descriptions.
 2. Let owners publish and manage their own listings with photos.
 3. Provide English and Russian interface text and accessible forms.
-4. Add booking, pickup and return tracking in the second development milestone.
-5. Give an administrator the tools to manage records and access in the final version.
+4. Track booking requests, approval, pickup and return with date availability checks.
+5. Give administrators listing CRUD with server-side role checks.
 
 ## Competitive analysis
 
@@ -46,7 +46,7 @@ These comparisons describe the services' published workflows. They do not establ
 
 Saken Ayan's part includes accounts, profiles, catalog search, categories and pickup locations, item descriptions, image uploads, private favorites, listing management and English/Russian interface text.
 
-Insar Batyrgeldi's part includes bookings, date conflicts, approvals, pickup and return states, notifications, reviews and the admin panel. Those functions are planned, not implemented in the current catalog milestone.
+Insar Batyrgeldi's part implements bookings, date conflicts, approvals, pickup and return states, notifications, reviews and listing CRUD in the admin panel. Both parts are integrated. See FINAL_DEMO.md for the joint scenario and LENDING_API.md for the rules.
 
 ## Exam requirements and ownership
 
@@ -55,14 +55,14 @@ Insar Batyrgeldi's part includes bookings, date conflicts, approvals, pickup and
 | Topic, aim and 3–5 objectives | Drafted here; adapt into the joint presentation |
 | Competitive analysis of 2–3 services | Two official service sources above |
 | SWOT | Drafted above |
-| Use-case diagram: 3 actors and 5+ cases | Full-system design in use-cases.puml; planned cases are marked |
+| Use-case diagram: 3 actors and 5+ cases | Implemented use cases in use-cases.puml |
 | ER diagram: 5+ entities with PK and FK | Current database diagram in DATABASE.md |
-| Working version with more than 5 functions | First milestone has accounts, profile, catalog, publishing/editing/pausing, photos, favorites and search |
-| At least two languages | English and Russian in the first milestone; Insar translates his screens |
+| Working version with more than 5 functions | Accounts, catalog, listings, search, favorites, bookings, lending, reviews, notifications and administration |
+| At least two languages | English and Russian across both parts |
 | Search across 2–3 entity types | Items, categories and pickup locations |
-| Admin panel with CRUD and role-based access | Still required; Insar's milestone |
+| Admin panel with CRUD and role-based access | Implemented for listings; role checked on every admin request |
 
-The complete final must include the admin panel and demonstrate the borrowing workflow. This first milestone is not the finished final submission.
+The final demo includes both the borrowing workflow and administrator listing CRUD. Automated checks run with npm test. See FINAL_DEMO.md for the presentation walkthrough.
 
 ## Short introduction for Saken
 
@@ -72,4 +72,4 @@ For example, someone may need a scientific calculator for one exam. Another stud
 
 My part covers accounts, the catalog, search, item listings, photographs and the interface in English and Russian. I will show how a member adds an item, finds it through search and manages the listing. Insar is responsible for the booking and return workflow and the admin panel."
 
-Use this wording while the second part is still in development. Update the final sentence to describe the completed version once Insar's modules are integrated.
+Insar's introduction: "My part follows the item after someone finds it. I will send a booking request, show how its owner approves it and confirms pickup and return, then leave a review. I will also show notifications and the administrator's listing controls. The server checks dates, status transitions and permissions for every action."

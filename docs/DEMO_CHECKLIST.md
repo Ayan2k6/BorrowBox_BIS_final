@@ -1,5 +1,8 @@
 # Проверка первой части перед защитой
 
+> Part two is now implemented. See [Lending API](LENDING_API.md) and [Final demo](FINAL_DEMO.md) for the current behavior. The original part-one notes below are retained as development history.
+
+
 ## Запуск
 
 Открой папку проекта в VS Code. Выполни `npm start`, открой http://localhost:3000. Сервер должен оставаться запущенным во время демонстрации. Двойной щелчок по index.html не заменяет запуск сервера.

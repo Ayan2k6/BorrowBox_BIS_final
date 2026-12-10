@@ -1,5 +1,8 @@
 # API первой части
 
+> Part two is now implemented. See [Lending API](LENDING_API.md) and [Final demo](FINAL_DEMO.md) for the current behavior. The original part-one notes below are retained as development history.
+
+
 Все запросы изменения данных используют `Content-Type: application/json`. Вход создаёт HttpOnly cookie `borrowbox_session`. Клиент отправляет cookie автоматически при обращении к тому же серверу. Чужие origin для изменений запрещены.
 
 ## Аккаунты

@@ -1,9 +1,9 @@
 {
   "name": "borrowbox",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A campus lending catalog. Part one of the Basics of IS team project.",
+  "description": "A campus lending website with bookings, returns, reviews and administration.",
   "engines": { "node": ">=24.0.0" },
   "scripts": {
     "start": "node server.js",

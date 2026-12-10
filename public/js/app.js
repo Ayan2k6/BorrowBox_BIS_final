@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { language, setLanguage, t, errorMessage, localized } from './i18n.js';
 import { icon } from './icons.js';
+import { createLendingUI } from './lending-ui.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -16,6 +17,7 @@ const option = (value, label, selected) => `<option value="${attr(value)}" ${Str
 const button = (label, action, className = 'button', extra = '') => `<button type="button" class="${className}" data-action="${action}" ${extra}>${label}</button>`;
 const categoryName = item => item[`category_${language}`];
 const locationName = item => item[`location_${language}`];
+const lending = createLendingUI({ state, escape, button, openDialog, closeDialog, toast, render, itemDialog, authDialog });
 
 function toast(message) {
   const element = document.querySelector('#toast');
@@ -29,7 +31,7 @@ function header() {
   return `<header class="site-header"><div class="header-inner">
     <a class="brand" href="#explore" aria-label="BorrowBox">${icon('box')}<span>Borrow<span class="brand-light">Box</span><small>${t('tagline')}</small></span></a>
     <nav aria-label="${language === 'ru' ? 'Основная навигация' : 'Main navigation'}">
-      ${[['explore', 'explore'], ['mine', 'mine'], ['saved', 'saved']].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}</a>`).join('')}
+      ${[['explore', 'explore'], ['mine', 'mine'], ['saved', 'saved'], ...(state.user ? [['bookings', 'bookings'], ['notifications', 'notifications']] : []), ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
     </nav>
     <div class="header-actions"><label class="language-select"><span class="sr-only">${t('language')}</span><select id="language" aria-label="${t('language')}">${option('en', 'EN', language)}${option('ru', 'RU', language)}</select></label>
       ${state.user ? button(`${icon('user')}<span>${escape(state.user.name.split(' ')[0])}</span>`, 'profile', 'button ghost account') : button(t('login'), 'login', 'button ghost')}
@@ -130,9 +132,14 @@ function render() {
   document.documentElement.lang = language;
   document.querySelector('.skip-link').textContent = t('skip');
   document.title = language === 'ru' ? 'BorrowBox | Вещи, которыми можно делиться' : 'BorrowBox | A little more sharing';
-  const protectedView = ['mine', 'saved'].includes(state.view) && !state.user;
-  app.innerHTML = `${header()}<main id="main" class="container">${state.view === 'about' ? about() : protectedView ? `<section class="sign-in-prompt">${icon('user')}<h1>${t('loginTitle')}</h1><p>${t('loginNeeded')}</p>${button(t('login'), 'login', 'button primary')}</section>` : catalog()}</main>${footer()}`;
-  if (state.view !== 'about' && !protectedView) loadItems();
+  const protectedView = ['mine', 'saved', 'bookings', 'notifications', 'admin'].includes(state.view) && !state.user;
+  const workView = ['bookings', 'notifications', 'admin'].includes(state.view);
+  app.innerHTML = `${header()}<main id="main" class="container">${state.view === 'about' ? about() : protectedView ? `<section class="sign-in-prompt">${icon('user')}<h1>${t('loginTitle')}</h1><p>${t('loginNeeded')}</p>${button(t('login'), 'login', 'button primary')}</section>` : workView ? lending.shell() : catalog()}</main>${footer()}`;
+  if (!protectedView) {
+    if (workView) lending.page();
+    else if (state.view !== 'about') loadItems();
+  }
+  lending.badgeCount();
 }
 
 function openDialog(content, className = '') {
@@ -160,11 +167,11 @@ function profileDialog() {
     ${button(t('logout'), 'logout', 'text-button logout-button')}`);
 }
 
-function itemDialog(item = null) {
+function itemDialog(item = null, admin = false) {
   if (!state.user) return authDialog();
   const value = item || { category_id: '', location_id: '', condition: 'good', max_days: 3 };
   openDialog(`<div class="dialog-heading"><p class="eyebrow">BORROWBOX / ${t('shareLabel')}</p><h2 id="dialog-title">${t(item ? 'editItem' : 'newItem')}</h2><p>${t('newItemText')}</p></div>
-    <form id="item-form" class="stack-form" novalidate data-id="${item?.id || ''}"><label>${t('title')}<input name="title" value="${attr(value.title || '')}" placeholder="${t('titlePlaceholder')}" maxlength="90" required></label>
+    <form id="item-form" class="stack-form" novalidate data-id="${item?.id || ''}" data-admin="${admin}">${admin ? `<label>${t('adminOwner')}<select name="owner_id">${(state.adminUsers || []).map(row => option(row.id, row.name, value.owner_id || state.user.id)).join('')}</select></label>` : ''}<label>${t('title')}<input name="title" value="${attr(value.title || '')}" placeholder="${t('titlePlaceholder')}" maxlength="90" required></label>
     <label>${t('description')}<textarea name="description" rows="4" minlength="15" maxlength="1500" placeholder="${t('descriptionPlaceholder')}" required>${escape(value.description || '')}</textarea></label>
     <div class="form-row"><label>${t('category')}<select name="category_id" required>${option('', t('chooseCategory'), value.category_id)}${state.meta.categories.map(row => option(row.id, localized(row), value.category_id)).join('')}</select></label>
     <label>${t('location')}<select name="location_id" required>${option('', t('chooseLocation'), value.location_id)}${state.meta.locations.map(row => option(row.id, localized(row), value.location_id)).join('')}</select></label></div>
@@ -177,11 +184,12 @@ function itemDialog(item = null) {
 
 async function detailDialog(id) {
   const { item } = await api(`/api/items/${id}`);
+  const lendingContent = await lending.detail(item);
   openDialog(`<div class="detail-art art-${attr(item.category_slug)}"><img src="${attr(item.photo_url || `/assets/${item.art}.svg`)}" alt="${attr(item.title)}"></div>
     <div class="detail-copy"><p class="eyebrow">${escape(categoryName(item))}</p><h2 id="dialog-title">${escape(item.title)}</h2><div class="detail-pills"><span class="free-pill">${t('free')}</span><span class="condition-pill static">${t(item.condition)}</span></div>
     <h3>${t('details')}</h3><p class="item-description">${escape(item.description)}</p><div class="detail-facts"><div>${icon('pin')}<span>${t('pickup')}<strong>${escape(locationName(item))}</strong></span></div><div>${icon('clock')}<span>${t('lendingPeriod')}<strong>${t('days', { count: item.max_days })}</strong></span></div></div>
     <div class="owner-line"><span class="avatar">${escape(item.owner_name.charAt(0))}</span><div><small>${t('owner')}</small><strong>${escape(item.owner_name)}</strong></div></div>
-    <div class="detail-care"><h3>${t('care')}</h3><p>${t('careText')}</p></div><div class="form-actions">${button(`${icon('heart', item.saved ? 'filled' : '')}${t(item.saved ? 'unsave' : 'save')}`, 'favorite', 'button secondary', `data-id="${item.id}" data-detail="true"`)}${state.user?.id === item.owner_id ? button(t('edit'), 'edit', 'button primary', `data-id="${item.id}"`) : ''}</div></div>`, 'detail-dialog');
+    <div class="detail-care"><h3>${t('care')}</h3><p>${t('careText')}</p></div><div class="form-actions">${button(`${icon('heart', item.saved ? 'filled' : '')}${t(item.saved ? 'unsave' : 'save')}`, 'favorite', 'button secondary', `data-id="${item.id}" data-detail="true"`)}${state.user?.id === item.owner_id ? button(t('edit'), 'edit', 'button primary', `data-id="${item.id}"`) : ''}</div>${lendingContent}</div>`, 'detail-dialog');
 }
 
 async function favorite(id, inDetail) {
@@ -198,6 +206,7 @@ function resetFilters() {
 }
 
 async function action(element) {
+  if (await lending.action(element)) return;
   const name = element.dataset.action;
   const id = Number(element.dataset.id);
   if (name === 'close-dialog') return closeDialog();
@@ -238,7 +247,7 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('change', async event => {
-  if (event.target.id === 'language') { setLanguage(event.target.value); document.querySelector('#toast').classList.remove('visible'); document.querySelector('#toast').textContent = ''; render(); }
+  if (event.target.id === 'language') { if (dialog.open) closeDialog(); setLanguage(event.target.value); document.querySelector('#toast').classList.remove('visible'); document.querySelector('#toast').textContent = ''; state.searchVersion++; render(); }
   if (event.target.dataset.filter) { state[event.target.dataset.filter] = event.target.value; state.page = 1; await loadItems(); }
   if (event.target.id === 'photo-input') {
     const file = event.target.files[0];
@@ -271,6 +280,7 @@ async function fileData(file) {
 document.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.target;
+  if (await lending.submit(form)) return;
   if (form.id === 'search-form') { clearTimeout(searchTimer); return loadItems(); }
   if (!['auth-form', 'profile-form', 'item-form'].includes(form.id)) return;
   const submit = form.querySelector('[type="submit"]');
@@ -289,11 +299,13 @@ document.addEventListener('submit', async event => {
     } else {
       const imageData = await fileData(body.photo); delete body.photo;
       if (imageData) body.imageData = imageData;
-      for (const key of ['category_id', 'location_id', 'max_days']) body[key] = Number(body[key]);
+      for (const key of ['category_id', 'location_id', 'max_days', ...(form.dataset.admin === 'true' ? ['owner_id'] : [])]) body[key] = Number(body[key]);
       const id = form.dataset.id;
-      await api(id ? `/api/items/${id}` : '/api/items', { method: id ? 'PATCH' : 'POST', body });
+      const endpoint = form.dataset.admin === 'true' ? '/api/admin/items' : '/api/items';
+      await api(id ? `${endpoint}/${id}` : endpoint, { method: id ? 'PATCH' : 'POST', body });
       closeDialog(); resetFilters();
-      if (state.view !== 'mine') location.hash = 'mine'; else render();
+      const destination = form.dataset.admin === 'true' ? 'admin' : 'mine';
+      if (state.view !== destination) location.hash = destination; else render();
       toast(t(id ? 'itemUpdated' : 'itemPublished'));
     }
   } catch (error) {
@@ -312,7 +324,8 @@ dialog.addEventListener('cancel', () => lastFocus?.focus?.());
 function navigate() {
   const route = location.hash.slice(1);
   if (['collection', 'main'].includes(route)) return;
-  const view = ['mine', 'saved', 'about'].includes(route) ? route : 'explore';
+  if (dialog.open) closeDialog();
+  const view = ['mine', 'saved', 'about', 'bookings', 'notifications', 'admin'].includes(route) ? route : 'explore';
   state.searchVersion++;
   if (view !== state.view) resetFilters();
   state.view = view; render();
@@ -329,3 +342,4 @@ async function start() {
 }
 document.addEventListener('click', event => { if (event.target.closest('[data-action="boot-retry"]')) start(); });
 start();
+setInterval(() => { if (!document.hidden) lending.badgeCount(); }, 30000);

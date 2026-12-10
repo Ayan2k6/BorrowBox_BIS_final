@@ -1,5 +1,8 @@
 # Продолжение проекта для Insar Batyrgeldi
 
+> Part two is now implemented. See [Lending API](LENDING_API.md) and [Final demo](FINAL_DEMO.md) for the current behavior. The original part-one notes below are retained as development history.
+
+
 Первая часть BorrowBox подготовлена для Saken Ayan. В ней работают аккаунты, каталог, объявления с фотографиями, профиль, избранное, поиск и два языка. Бронирования и админ-панель входят во вторую часть.
 
 ## С чего начать
