@@ -1,0 +1,254 @@
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openDatabase, seedDatabase } from './db.js';
+import { hashPassword, checkPassword, currentUser, publicUser, startSession, endSession } from './auth.js';
+import { HttpError, readJson, sendJson, text, positiveId, parsePhoto } from './http.js';
+
+const publicRoot = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const columns = `i.*, u.name AS owner_name, c.slug AS category_slug,
+  c.name_en AS category_en, c.name_ru AS category_ru,
+  l.name_en AS location_en, l.name_ru AS location_ru,
+  p.id AS photo_id, EXISTS(SELECT 1 FROM favorites f WHERE f.item_id = i.id AND f.user_id = ?) AS saved`;
+const joins = `FROM items i JOIN users u ON u.id = i.owner_id
+  JOIN categories c ON c.id = i.category_id JOIN locations l ON l.id = i.location_id
+  LEFT JOIN item_photos p ON p.item_id = i.id`;
+const conditions = ['like_new', 'good', 'used'];
+
+function presentItem(row) {
+  return { ...row, active: Boolean(row.active), saved: Boolean(row.saved),
+    photo_url: row.photo_id ? `/media/${row.photo_id}` : null };
+}
+
+function signedIn(user) {
+  if (!user) throw new HttpError(401, 'sign_in_required');
+  return user;
+}
+
+function ownedItem(db, id, user) {
+  signedIn(user);
+  const item = db.prepare('SELECT * FROM items WHERE id = ?').get(id);
+  if (!item) throw new HttpError(404, 'item_not_found');
+  if (item.owner_id !== user.id) throw new HttpError(403, 'not_your_item');
+  return item;
+}
+
+function itemInput(db, body) {
+  const result = {
+    title: text(body.title, 3, 90), description: text(body.description, 15, 1500),
+    category_id: positiveId(body.category_id), location_id: positiveId(body.location_id),
+    condition: body.condition, max_days: positiveId(body.max_days),
+  };
+  if (!conditions.includes(result.condition) || result.max_days > 30
+    || !db.prepare('SELECT id FROM categories WHERE id = ?').get(result.category_id)
+    || !db.prepare('SELECT id FROM locations WHERE id = ?').get(result.location_id)) {
+    throw new HttpError(400, 'invalid_fields');
+  }
+  if (body.active !== undefined && typeof body.active !== 'boolean') throw new HttpError(400, 'invalid_fields');
+  return result;
+}
+
+function credentials(body) {
+  const email = text(body.email, 3, 254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'invalid_email');
+  if (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 128) {
+    throw new HttpError(400, 'password_length');
+  }
+  return { email, password: body.password };
+}
+
+export async function createApp({ databasePath = ':memory:', seed = true } = {}) {
+  const db = openDatabase(databasePath);
+  if (seed) await seedDatabase(db, hashPassword);
+  const attempts = new Map();
+  const dummyHash = await hashPassword('UnusedDummyPassword24!');
+  const getItem = (id, userId = 0) => {
+    const row = db.prepare(`SELECT ${columns} ${joins} WHERE i.id = ?`).get(userId, id);
+    return row ? presentItem(row) : null;
+  };
+
+  function limitLogin(req) {
+    const key = req.socket.remoteAddress;
+    const now = Date.now();
+    for (const [ip, entry] of attempts) if (entry.until <= now) attempts.delete(ip);
+    const entry = attempts.get(key) || { count: 0, until: now + 600_000 };
+    entry.count += 1;
+    attempts.set(key, entry);
+    if (entry.count > 20) throw new HttpError(429, 'too_many_attempts');
+  }
+
+  const server = createServer(async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      const path = url.pathname;
+      const method = req.method;
+      // Same-origin JSON requests keep cookie-authenticated mutations out of other sites.
+      if (!['GET', 'HEAD'].includes(method)) {
+        if (req.headers['sec-fetch-site'] === 'cross-site') throw new HttpError(403, 'invalid_origin');
+        if (req.headers.origin) {
+          const origin = new URL(req.headers.origin);
+          if (origin.host !== req.headers.host) throw new HttpError(403, 'invalid_origin');
+        }
+        if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'json_required');
+      }
+      const user = currentUser(db, req);
+
+      if (path === '/api/me' && method === 'GET') return sendJson(res, 200, { user: publicUser(user) });
+      if (path === '/api/meta' && method === 'GET') {
+        return sendJson(res, 200, {
+          categories: db.prepare('SELECT * FROM categories ORDER BY id').all(),
+          locations: db.prepare('SELECT * FROM locations ORDER BY id').all(), conditions,
+          features: { catalog: true, bookings: false, admin: false },
+        });
+      }
+      if (path === '/api/auth/register' && method === 'POST') {
+        limitLogin(req);
+        const body = await readJson(req);
+        const { email, password } = credentials(body);
+        const name = text(body.name, 2, 70);
+        const passwordHash = await hashPassword(password);
+        let id;
+        try { id = Number(db.prepare('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)').run(name, email, passwordHash).lastInsertRowid); }
+        catch (error) {
+          if (error.code?.includes('SQLITE_CONSTRAINT') || error.message.includes('UNIQUE')) throw new HttpError(409, 'email_taken');
+          throw error;
+        }
+        startSession(db, res, id);
+        return sendJson(res, 201, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)) });
+      }
+      if (path === '/api/auth/login' && method === 'POST') {
+        limitLogin(req);
+        const { email, password } = credentials(await readJson(req));
+        const account = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+        const correct = await checkPassword(password, account?.password_hash || dummyHash);
+        if (!account || !correct) throw new HttpError(401, 'wrong_credentials');
+        startSession(db, res, account.id);
+        return sendJson(res, 200, { user: publicUser(account) });
+      }
+      if (path === '/api/auth/logout' && method === 'POST') {
+        endSession(db, req, res);
+        return sendJson(res, 200, { ok: true });
+      }
+      if (path === '/api/me' && method === 'PATCH') {
+        signedIn(user);
+        const body = await readJson(req);
+        const name = text(body.name, 2, 70);
+        const bio = text(body.bio ?? '', 0, 240);
+        db.prepare('UPDATE users SET name = ?, bio = ? WHERE id = ?').run(name, bio, user.id);
+        return sendJson(res, 200, { user: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(user.id)) });
+      }
+      if (path === '/api/search' && method === 'GET') {
+        const q = (url.searchParams.get('q') || '').trim().slice(0, 100).toLowerCase();
+        // JS lowercasing also handles Cyrillic, unlike SQLite's default LOWER().
+        const matches = value => value.toLowerCase().includes(q);
+        return sendJson(res, 200, {
+          categories: q ? db.prepare('SELECT * FROM categories').all().filter(row => matches(`${row.name_en} ${row.name_ru}`)) : [],
+          locations: q ? db.prepare('SELECT * FROM locations').all().filter(row => matches(`${row.name_en} ${row.name_ru}`)) : [],
+        });
+      }
+      if (['/api/items', '/api/my/items', '/api/favorites'].includes(path) && method === 'GET') {
+        if (path !== '/api/items') signedIn(user);
+        let where = path === '/api/my/items' ? 'i.owner_id = ?' : 'i.active = 1';
+        const params = path === '/api/my/items' ? [user.id] : [];
+        if (path === '/api/favorites') {
+          where += ' AND EXISTS (SELECT 1 FROM favorites f WHERE f.item_id = i.id AND f.user_id = ?)';
+          params.push(user.id);
+        }
+        for (const [query, column] of [['category', 'category_id'], ['location', 'location_id']]) {
+          if (url.searchParams.get(query)) { where += ` AND i.${column} = ?`; params.push(positiveId(url.searchParams.get(query))); }
+        }
+        if (url.searchParams.get('condition')) {
+          if (!conditions.includes(url.searchParams.get('condition'))) throw new HttpError(400, 'invalid_fields');
+          where += ' AND i.condition = ?'; params.push(url.searchParams.get('condition'));
+        }
+        let rows = db.prepare(`SELECT ${columns} ${joins} WHERE ${where} ORDER BY i.id DESC`).all(user?.id || 0, ...params);
+        const q = (url.searchParams.get('q') || '').trim().slice(0, 100).toLowerCase();
+        if (q) rows = rows.filter(row => [row.title, row.description, row.category_en, row.category_ru, row.location_en, row.location_ru].some(value => value.toLowerCase().includes(q)));
+        if (url.searchParams.get('sort') === 'title') rows.sort((a, b) => a.title.localeCompare(b.title));
+        const total = rows.length;
+        const page = Math.max(1, Math.min(10000, Math.trunc(Number(url.searchParams.get('page'))) || 1));
+        return sendJson(res, 200, { items: rows.slice((page - 1) * 8, page * 8).map(presentItem), total, page, page_size: 8 });
+      }
+      if (path === '/api/items' && method === 'POST') {
+        signedIn(user);
+        const body = await readJson(req);
+        const input = itemInput(db, body);
+        const photo = parsePhoto(body.imageData);
+        db.exec('BEGIN');
+        try {
+          const id = Number(db.prepare(`INSERT INTO items (owner_id, category_id, location_id, title, description, condition, max_days)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`).run(user.id, input.category_id, input.location_id, input.title, input.description, input.condition, input.max_days).lastInsertRowid);
+          if (photo) db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(id, photo.mime, photo.bytes);
+          db.exec('COMMIT');
+          return sendJson(res, 201, { item: getItem(id, user.id) });
+        } catch (error) { db.exec('ROLLBACK'); throw error; }
+      }
+      const itemRoute = /^\/api\/items\/(\d+)$/.exec(path);
+      if (itemRoute) {
+        const id = positiveId(itemRoute[1]);
+        if (method === 'GET') {
+          const item = getItem(id, user?.id);
+          if (!item || (!item.active && item.owner_id !== user?.id)) throw new HttpError(404, 'item_not_found');
+          return sendJson(res, 200, { item });
+        }
+        if (method === 'PATCH') {
+          const existing = ownedItem(db, id, user);
+          const body = await readJson(req);
+          const input = itemInput(db, { ...existing, ...body });
+          const photo = body.imageData === undefined ? undefined : parsePhoto(body.imageData);
+          db.exec('BEGIN');
+          try {
+            db.prepare(`UPDATE items SET title = ?, description = ?, category_id = ?, location_id = ?, condition = ?, max_days = ?,
+              active = ?, updated_at = datetime('now') WHERE id = ?`).run(input.title, input.description, input.category_id, input.location_id, input.condition, input.max_days, body.active === undefined ? existing.active : Number(body.active), id);
+            if (photo !== undefined) {
+              db.prepare('DELETE FROM item_photos WHERE item_id = ?').run(id);
+              if (photo) db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(id, photo.mime, photo.bytes);
+            }
+            db.exec('COMMIT');
+            return sendJson(res, 200, { item: getItem(id, user.id) });
+          } catch (error) { db.exec('ROLLBACK'); throw error; }
+        }
+      }
+      const favoriteRoute = /^\/api\/favorites\/(\d+)$/.exec(path);
+      if (favoriteRoute && ['PUT', 'DELETE'].includes(method)) {
+        signedIn(user);
+        const id = positiveId(favoriteRoute[1]);
+        const item = getItem(id, user.id);
+        if (!item || !item.active) throw new HttpError(404, 'item_not_found');
+        if (method === 'PUT') db.prepare('INSERT OR IGNORE INTO favorites (user_id, item_id) VALUES (?, ?)').run(user.id, id);
+        else db.prepare('DELETE FROM favorites WHERE user_id = ? AND item_id = ?').run(user.id, id);
+        return sendJson(res, 200, { saved: method === 'PUT' });
+      }
+      const mediaRoute = /^\/media\/(\d+)$/.exec(path);
+      if (mediaRoute && method === 'GET') {
+        const photo = db.prepare(`SELECT p.* FROM item_photos p JOIN items i ON i.id = p.item_id
+          WHERE p.id = ? AND (i.active = 1 OR i.owner_id = ?)`).get(positiveId(mediaRoute[1]), user?.id || 0);
+        if (!photo) throw new HttpError(404, 'item_not_found');
+        res.writeHead(200, { 'Content-Type': photo.mime_type, 'Cache-Control': 'private, no-store' });
+        return res.end(photo.bytes);
+      }
+      if (path.startsWith('/api/') || path.startsWith('/media/')) throw new HttpError(404, 'not_found');
+      if (!['GET', 'HEAD'].includes(method)) throw new HttpError(405, 'method_not_allowed');
+      let decoded;
+      try { decoded = decodeURIComponent(path); } catch { throw new HttpError(400, 'invalid_fields'); }
+      const filename = resolve(publicRoot, '.' + (decoded === '/' ? '/index.html' : decoded));
+      if (!filename.startsWith(publicRoot + sep)) throw new HttpError(404, 'not_found');
+      let bytes;
+      try { bytes = await readFile(filename); } catch { throw new HttpError(404, 'not_found'); }
+      res.writeHead(200, { 'Content-Type': types[extname(filename)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      res.end(method === 'HEAD' ? undefined : bytes);
+    } catch (error) {
+      if (!(error instanceof HttpError)) console.error(error);
+      if (!res.headersSent) sendJson(res, error.status || 500, { error: error.code && error instanceof HttpError ? error.code : 'server_error' });
+      else res.end();
+    }
+  });
+  return { server, db };
+}

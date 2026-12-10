@@ -1,0 +1,42 @@
+@startuml
+title BorrowBox: full-system use cases
+left to right direction
+actor Borrower
+actor "Item owner" as Owner
+actor Administrator as Admin
+
+rectangle BorrowBox {
+  usecase "Sign in and edit profile\n[part 1]" as Account
+  usecase "Search items, categories\nand pickup places [part 1]" as Search
+  usecase "View item details\n[part 1]" as Details
+  usecase "Save an item\n[part 1]" as Save
+  usecase "Publish or edit a listing\n[part 1]" as Publish
+  usecase "Pause or restore a listing\n[part 1]" as Pause
+  usecase "Request a booking\n[planned: part 2]" as Request
+  usecase "Approve or reject a request\n[planned: part 2]" as Approve
+  usecase "Confirm pickup and return\n[planned: part 2]" as Return
+  usecase "Leave a review\n[planned: part 2]" as Review
+  usecase "Manage users, items,\ncategories and places\n[planned: part 2]" as Manage
+}
+
+Borrower --> Account
+Borrower --> Search
+Borrower --> Details
+Borrower --> Save
+Borrower --> Request
+Borrower --> Return
+Borrower --> Review
+Owner --> Account
+Owner --> Publish
+Owner --> Pause
+Owner --> Approve
+Owner --> Return
+Admin --> Account
+Admin --> Manage
+
+note bottom of BorrowBox
+One member can act as borrower and item owner.
+Administrator requires a separate server-checked permission.
+Part 2 cases are design only in this milestone.
+end note
+@enduml

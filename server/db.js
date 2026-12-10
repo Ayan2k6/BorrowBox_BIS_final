@@ -1,0 +1,56 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export function openDatabase(filename) {
+  if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive: true });
+  const db = new DatabaseSync(filename);
+  db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  return db;
+}
+
+export async function seedDatabase(db, hashPassword) {
+  if (db.prepare('SELECT count(*) AS count FROM categories').get().count) return;
+
+  const passwordHash = await hashPassword('BorrowBox24!');
+  db.exec('BEGIN');
+  try {
+    const category = db.prepare('INSERT INTO categories (slug, name_en, name_ru) VALUES (?, ?, ?)');
+    for (const row of [
+      ['study', 'Study essentials', 'Для учёбы'],
+      ['electronics', 'Electronics', 'Электроника'],
+      ['tools', 'Tools & home', 'Инструменты и дом'],
+      ['outdoors', 'Outdoors', 'Отдых на природе'],
+      ['hobbies', 'Hobbies', 'Хобби'],
+    ]) category.run(...row);
+    const location = db.prepare('INSERT INTO locations (name_en, name_ru) VALUES (?, ?)');
+    for (const row of [
+      ['Main campus', 'Главный кампус'], ['Student residence', 'Общежитие'],
+      ['Library', 'Библиотека'], ['Sports center', 'Спортивный центр'],
+    ]) location.run(...row);
+
+    const user = db.prepare('INSERT INTO users (name, email, password_hash, bio) VALUES (?, ?, ?, ?)');
+    user.run('Saken Ayan', 'ayan@borrowbox.test', passwordHash, 'Happy to lend the things I use between classes.');
+    user.run('Insar Batyrgeldi', 'insar@borrowbox.test', passwordHash, 'Usually around the main campus.');
+    user.run('Demo member', 'member@borrowbox.test', passwordHash, 'Sample account for trying the catalog.');
+
+    const item = db.prepare(`INSERT INTO items
+      (owner_id, category_id, location_id, title, description, condition, max_days, art)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    const samples = [
+      [1, 1, 3, 'Scientific calculator', 'A scientific calculator for statistics and engineering classes. Please return it with the cover. / Научный калькулятор для занятий. Верните вместе с крышкой.', 'good', 3, 'calculator'],
+      [2, 2, 1, 'Camera for a campus shoot', 'A compact camera with a strap. Useful for a class project or a walk around campus. / Компактная камера с ремешком для учебного проекта или прогулки.', 'good', 2, 'camera'],
+      [3, 3, 2, 'Cordless drill set', 'A cordless drill and a small set of bits for light home tasks. / Шуруповёрт с набором бит для небольших домашних работ.', 'used', 2, 'drill'],
+      [2, 5, 2, 'Acoustic guitar', 'An acoustic guitar with a soft case. Good for a practice session. / Акустическая гитара с мягким чехлом для репетиций.', 'good', 5, 'guitar'],
+      [1, 4, 4, 'Two-person tent', 'A small tent with poles and pegs. Dry it before returning. / Двухместная палатка с дугами и колышками. Просушите перед возвратом.', 'good', 4, 'tent'],
+      [3, 2, 1, 'Mini projector', 'A portable projector for a presentation. HDMI cable included. / Небольшой проектор для презентации. HDMI-кабель в комплекте.', 'like_new', 2, 'projector'],
+      [1, 1, 3, 'Adjustable laptop stand', 'A folding stand for studying at a desk. Fits most 13 to 15 inch laptops. / Складная подставка для ноутбуков с диагональю 13–15 дюймов.', 'like_new', 7, 'stand'],
+      [2, 4, 4, 'Badminton set', 'Two rackets and three shuttlecocks in a carry bag. / Две ракетки и три волана в чехле.', 'good', 3, 'rackets'],
+    ];
+    for (const row of samples) item.run(...row);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
