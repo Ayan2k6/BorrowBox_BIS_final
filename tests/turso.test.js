@@ -37,6 +37,7 @@ async function bridge(t) {
     for (const request of input.requests) {
       if (request.type === 'close') { db.close(); closed = true; results.push({ type: 'ok', response: { type: 'close' } }); continue; }
       const { sql, args = [] } = request.stmt;
+      assert.doesNotMatch(sql, /PRAGMA\s+journal_mode/i, 'Turso manages its own journal mode');
       calls.push({ sql, baton: input.baton });
       try {
         const stmt = db.prepare(sql), values = args.map(decode);
