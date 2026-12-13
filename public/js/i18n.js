@@ -1,5 +1,11 @@
 export const messages = {
   en: {
+    support: 'Support', supportTitle: 'Help buy new items for campus',
+    supportIntro: 'Voluntary contributions help add equipment that students can borrow, such as calculators, adapters and lab supplies. Borrowing stays free.',
+    supportRecipient: 'Payment recipient', supportGoal: 'Fundraising target', supportAction: 'Make a contribution',
+    supportPendingTitle: 'Contributions are not open yet', supportPendingText: 'You can contribute here once the project has a payment link.',
+    supportDemoAlt: 'Demo QR code with a text message', supportDemoCaption: 'Demo QR code. Scanning opens a text message. Payments are disabled.',
+    supportCheckout: 'The payment page opens in a new tab. Enter your payment details there.',
     tagline: 'A little more sharing.', explore: 'Explore', mine: 'My listings', saved: 'Saved', about: 'How it works',
     skip: 'Skip to content', collectionLabel: 'COLLECTION', shareLabel: 'SHARE', communityLabel: 'COMMUNITY', smallSlogan: 'Take less.<br>Share more.',
     lend: 'List an item', login: 'Sign in', logout: 'Sign out', profile: 'Your profile', language: 'Language',
@@ -56,6 +62,12 @@ export const messages = {
     },
   },
   ru: {
+    support: 'Поддержать', supportTitle: 'Помогите купить новые вещи для кампуса',
+    supportIntro: 'Добровольные взносы помогут пополнить каталог калькуляторами, переходниками и оборудованием для лабораторных. Брать вещи по-прежнему бесплатно.',
+    supportRecipient: 'Получатель платежа', supportGoal: 'Цель сбора', supportAction: 'Сделать взнос',
+    supportPendingTitle: 'Сбор пока не открыт', supportPendingText: 'Здесь можно будет сделать взнос, когда у проекта появится платёжная ссылка.',
+    supportDemoAlt: 'Демо-QR с текстовым сообщением', supportDemoCaption: 'Демо-QR показывает текстовое сообщение. Оплата пока недоступна.',
+    supportCheckout: 'Платёжная страница откроется в новой вкладке. Платёжные данные нужно ввести там.',
     tagline: 'Делиться стало проще.', explore: 'Каталог', mine: 'Мои объявления', saved: 'Избранное', about: 'Как это работает',
     skip: 'К содержимому', collectionLabel: 'КАТАЛОГ', shareLabel: 'ПОДЕЛИТЬСЯ', communityLabel: 'СООБЩЕСТВО', smallSlogan: 'Берите реже.<br>Делитесь чаще.',
     lend: 'Поделиться вещью', login: 'Войти', logout: 'Выйти', profile: 'Мой профиль', language: 'Язык',

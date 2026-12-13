@@ -31,7 +31,7 @@ function header() {
   return `<header class="site-header"><div class="header-inner">
     <a class="brand" href="#explore" aria-label="BorrowBox">${icon('box')}<span>Borrow<span class="brand-light">Box</span><small>${t('tagline')}</small></span></a>
     <nav aria-label="${language === 'ru' ? 'Основная навигация' : 'Main navigation'}">
-      ${[['explore', 'explore'], ['mine', 'mine'], ['saved', 'saved'], ...(state.user ? [['bookings', 'bookings'], ['notifications', 'notifications']] : []), ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
+      ${[['explore', 'explore'], ['mine', 'mine'], ['saved', 'saved'], ...(state.user ? [['bookings', 'bookings'], ['notifications', 'notifications']] : []), ['support', 'support'], ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
     </nav>
     <div class="header-actions"><label class="language-select"><span class="sr-only">${t('language')}</span><select id="language" aria-label="${t('language')}">${option('en', 'EN', language)}${option('ru', 'RU', language)}</select></label>
       ${state.user ? button(`${icon('user')}<span>${escape(state.user.name.split(' ')[0])}</span>`, 'profile', 'button ghost account') : button(t('login'), 'login', 'button ghost')}
@@ -128,16 +128,40 @@ function about() {
   return `<section class="about-page"><p class="eyebrow">BORROWBOX / ${t('communityLabel')}</p><h1>${t('aboutTitle')}</h1><p class="about-intro">${t('aboutIntro')}</p><div class="steps">${[1, 2, 3].map(number => `<article><span>0${number}</span><h2>${t(`step${number}`)}</h2><p>${t(`step${number}Text`)}</p></article>`).join('')}</div><div class="community-note">${icon('leaf')}<div><h2>${t('community')}</h2><p>${t('communityText')}</p></div></div><a href="#explore" class="button primary">${t('heroButton')}${icon('arrow')}</a></section>`;
 }
 
+function support() {
+  const donation = state.meta.donation;
+  const goal = donation?.goalKzt && new Intl.NumberFormat(language === 'ru' ? 'ru-KZ' : 'en-KZ', {
+    style: 'currency', currency: 'KZT', maximumFractionDigits: 0,
+  }).format(donation.goalKzt);
+  return `<section class="about-page" aria-labelledby="support-title">
+    <h1 id="support-title">${t('supportTitle')}</h1>
+    <p class="about-intro">${t('supportIntro')}</p>
+    <div class="community-note">${icon('heart')}<div>
+      ${donation ? `<h2>${t('supportRecipient')}</h2><p>${escape(donation.recipient)}</p>
+        ${goal ? `<p><strong>${t('supportGoal')}</strong> ${escape(goal)}</p>` : ''}`
+        : `<h2>${t('supportPendingTitle')}</h2><p>${t('supportPendingText')}</p>
+          <figure class="support-demo"><img src="/assets/donation-demo.png" width="152" height="152" alt="${t('supportDemoAlt')}">
+            <figcaption>${t('supportDemoCaption')}</figcaption></figure>`}
+    </div></div>
+    <div class="hero-actions">
+      ${donation ? `<a href="${attr(donation.url)}" target="_blank" rel="noopener noreferrer" class="button primary">${t('supportAction')}${icon('arrow')}</a>` : ''}
+      <a href="#explore" class="button secondary">${t('heroButton')}</a>
+    </div>
+    ${donation ? `<p class="support-note">${t('supportCheckout')}</p>` : ''}
+  </section>`;
+}
+
 function render() {
   document.documentElement.lang = language;
   document.querySelector('.skip-link').textContent = t('skip');
   document.title = language === 'ru' ? 'BorrowBox | Вещи, которыми можно делиться' : 'BorrowBox | A little more sharing';
   const protectedView = ['mine', 'saved', 'bookings', 'notifications', 'admin'].includes(state.view) && !state.user;
   const workView = ['bookings', 'notifications', 'admin'].includes(state.view);
-  app.innerHTML = `${header()}<main id="main" class="container">${state.view === 'about' ? about() : protectedView ? `<section class="sign-in-prompt">${icon('user')}<h1>${t('loginTitle')}</h1><p>${t('loginNeeded')}</p>${button(t('login'), 'login', 'button primary')}</section>` : workView ? lending.shell() : catalog()}</main>${footer()}`;
+  const staticPage = { about, support }[state.view];
+  app.innerHTML = `${header()}<main id="main" class="container">${staticPage ? staticPage() : protectedView ? `<section class="sign-in-prompt">${icon('user')}<h1>${t('loginTitle')}</h1><p>${t('loginNeeded')}</p>${button(t('login'), 'login', 'button primary')}</section>` : workView ? lending.shell() : catalog()}</main>${footer()}`;
   if (!protectedView) {
     if (workView) lending.page();
-    else if (state.view !== 'about') loadItems();
+    else if (!staticPage) loadItems();
   }
   lending.badgeCount();
 }
@@ -325,7 +349,7 @@ function navigate() {
   const route = location.hash.slice(1);
   if (['collection', 'main'].includes(route)) return;
   if (dialog.open) closeDialog();
-  const view = ['mine', 'saved', 'about', 'bookings', 'notifications', 'admin'].includes(route) ? route : 'explore';
+  const view = ['mine', 'saved', 'about', 'support', 'bookings', 'notifications', 'admin'].includes(route) ? route : 'explore';
   state.searchVersion++;
   if (view !== state.view) resetFilters();
   state.view = view; render();
