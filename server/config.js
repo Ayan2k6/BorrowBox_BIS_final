@@ -2,6 +2,22 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+
+function donationConfig(env) {
+  const link = env.DONATION_URL?.trim();
+  const recipient = env.DONATION_RECIPIENT?.trim();
+  if (!link || !recipient || !URL.canParse(link)) return null;
+  const url = new URL(link);
+  if (url.protocol !== 'https:' || url.username || url.password) return null;
+
+  const goal = Number(env.DONATION_GOAL_KZT);
+  return {
+    url: url.href,
+    recipient,
+    goalKzt: Number.isSafeInteger(goal) && goal > 0 ? goal : null,
+  };
+}
+
 export function runtimeConfig(env = process.env) {
   const production = env.NODE_ENV === 'production';
   if (production && (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN)) {
@@ -16,5 +32,6 @@ export function runtimeConfig(env = process.env) {
     databaseAuthToken: env.TURSO_AUTH_TOKEN,
     databasePath: resolve(env.DATABASE_PATH || resolve(root, 'data/borrowbox.sqlite')),
     demo: !production,
+    donation: donationConfig(env),
   };
 }

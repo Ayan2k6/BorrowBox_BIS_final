@@ -9,7 +9,7 @@ import { lendingRoutes } from './lending.js';
 
 const publicRoot = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+  '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 const columns = `i.*, u.name AS owner_name, c.slug AS category_slug,
   c.name_en AS category_en, c.name_ru AS category_ru,
   l.name_en AS location_en, l.name_ru AS location_ru,
@@ -61,7 +61,7 @@ function credentials(body) {
   return { email, password: body.password };
 }
 
-export async function createApp({ databasePath = ':memory:', databaseUrl, databaseAuthToken, fetchImpl, seed = true, demo = process.env.NODE_ENV !== 'production', production = false } = {}) {
+export async function createApp({ databasePath = ':memory:', databaseUrl, databaseAuthToken, fetchImpl, seed = true, demo = process.env.NODE_ENV !== 'production', production = false, donation = null } = {}) {
   if (production && !databaseUrl) throw new Error('Public hosting requires TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.');
   const db = await openDatabase(databasePath, { url: databaseUrl, authToken: databaseAuthToken, fetchImpl });
   if (seed) await seedDatabase(db, hashPassword, { demo });
@@ -123,6 +123,7 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
           categories: (await db.prepare('SELECT * FROM categories ORDER BY id').all()),
           locations: (await db.prepare('SELECT * FROM locations ORDER BY id').all()), conditions,
           features: { catalog: true, bookings: true, admin: true, demo_accounts: demo },
+          donation,
         });
       }
       if (path === '/api/auth/register' && method === 'POST') {
