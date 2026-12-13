@@ -4,9 +4,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server/app.js';
+import { runtimeConfig } from '../server/config.js';
 
-async function start(t, databasePath = ':memory:') {
-  const { server, db } = await createApp({ databasePath });
+async function start(t, databasePath = ':memory:', options = {}) {
+  const { server, db } = await createApp({ ...options, databasePath });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   let closed = false;
@@ -14,7 +15,7 @@ async function start(t, databasePath = ':memory:') {
     if (closed) return;
     closed = true;
     await new Promise(resolve => server.close(resolve));
-    db.close();
+    (await db.close());
   };
   t.after(close);
   function client() {
@@ -51,6 +52,27 @@ test('serves the app, scripts and illustrations with security headers', async t 
   assert.equal((await request('/%2e%2e%5cserver%5cschema.sql')).status, 404);
 });
 
+test('publishes contribution details only for a configured HTTPS checkout and recipient', async t => {
+  const app = await start(t);
+  const request = app.client();
+  assert.equal((await request('/api/meta')).data.donation, null);
+  const demoQr = await request('/assets/donation-demo.png');
+  assert.equal(demoQr.status, 200);
+  assert.equal(demoQr.headers.get('content-type'), 'image/png');
+
+  const valid = { DONATION_URL: 'https://checkout.example.test/fund', DONATION_RECIPIENT: 'Campus fund', DONATION_GOAL_KZT: '50000' };
+  for (const DONATION_URL of ['javascript:alert(1)', 'http://checkout.example.test/fund', 'https://username:token@checkout.example.test/fund']) {
+    assert.equal(runtimeConfig({ ...valid, DONATION_URL }).donation, null);
+  }
+  assert.equal(runtimeConfig({ ...valid, DONATION_RECIPIENT: '  ' }).donation, null);
+  assert.equal(runtimeConfig({ ...valid, DONATION_GOAL_KZT: '-1' }).donation.goalKzt, null);
+
+  const enabled = await start(t, ':memory:', runtimeConfig(valid));
+  assert.deepEqual((await enabled.client()('/api/meta')).data.donation, {
+    url: valid.DONATION_URL, recipient: valid.DONATION_RECIPIENT, goalKzt: 50_000,
+  });
+});
+
 test('registration hashes passwords, starts a session and ignores role escalation', async t => {
   const app = await start(t);
   const request = app.client();
@@ -60,7 +82,7 @@ test('registration hashes passwords, starts a session and ignores role escalatio
   assert.equal(result.data.user.password_hash, undefined);
   assert.ok(result.headers.get('set-cookie').includes('HttpOnly'));
   assert.ok(result.headers.get('set-cookie').includes('SameSite=Lax'));
-  const row = app.db.prepare('SELECT * FROM users WHERE email = ?').get(newUser.email);
+  const row = (await app.db.prepare('SELECT * FROM users WHERE email = ?').get(newUser.email));
   assert.notEqual(row.password_hash, newUser.password);
   assert.ok(row.password_hash.includes(':'));
   assert.equal((await request('/api/me')).data.user.name, newUser.name);
@@ -72,12 +94,12 @@ test('login rejects incorrect credentials and logout invalidates the session', a
   const request = app.client();
   assert.equal((await request('/api/auth/login', 'POST', { email: 'ayan@borrowbox.test', password: 'WrongPassword!' })).status, 401);
   assert.equal((await request('/api/auth/login', 'POST', { email: 'ayan@borrowbox.test', password: 'BorrowBox24!' })).status, 200);
-  const sessions = app.db.prepare('SELECT token_hash FROM sessions').all();
+  const sessions = (await app.db.prepare('SELECT token_hash FROM sessions').all());
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0].token_hash.length, 64);
   assert.equal((await request('/api/auth/logout', 'POST', {})).status, 200);
   assert.equal((await request('/api/me')).data.user, null);
-  assert.equal(app.db.prepare('SELECT count(*) AS count FROM sessions').get().count, 0);
+  assert.equal((await app.db.prepare('SELECT count(*) AS count FROM sessions').get()).count, 0);
 });
 
 test('anonymous users cannot publish; members cannot edit another owner’s item', async t => {
@@ -169,7 +191,7 @@ test('cross-origin writes are rejected before changing data', async t => {
   const app = await start(t);
   const request = app.client();
   assert.equal((await request('/api/auth/register', 'POST', newUser, { Origin: 'https://other.example' })).status, 403);
-  assert.equal(app.db.prepare('SELECT count(*) AS count FROM users').get().count, 3);
+  assert.equal((await app.db.prepare('SELECT count(*) AS count FROM users').get()).count, 3);
 });
 
 test('pagination is stable and search text cannot change the SQL query', async t => {

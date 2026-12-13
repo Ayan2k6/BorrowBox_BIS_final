@@ -15,7 +15,7 @@ async function start(t, databasePath = ':memory:') {
   const { server, db } = await createApp({ databasePath });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let closed = false;
-  const close = async () => { if (closed) return; closed = true; await new Promise(resolve => server.close(resolve)); db.close(); };
+  const close = async () => { if (closed) return; closed = true; await new Promise(resolve => server.close(resolve)); (await db.close()); };
   t.after(close);
   const client = () => {
     let cookie = '';
@@ -98,8 +98,8 @@ test('pending requests coexist, but simultaneous approvals serialize and preserv
   assert.equal((await a.anonymous('/api/items/1/availability')).data.periods.length, 0);
   const results = await Promise.all([a.change(first, 'approved'), a.change(second, 'approved')]);
   assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
-  assert.equal(a.db.prepare("SELECT count(*) AS n FROM bookings WHERE status = 'approved'").get().n, 1);
-  assert.equal(a.db.prepare('SELECT count(*) AS n FROM booking_events').get().n, 3);
+  assert.equal((await a.db.prepare("SELECT count(*) AS n FROM bookings WHERE status = 'approved'").get()).n, 1);
+  assert.equal((await a.db.prepare('SELECT count(*) AS n FROM booking_events').get()).n, 3);
   assert.equal((await a.anonymous('/api/items/1/availability')).data.periods.length, 1);
 });
 
@@ -148,7 +148,7 @@ test('pickup respects booked dates and approval revalidates dates and maximum pe
   const another = await a.book({ start_date: day(3), end_date: day(5) });
   await a.owner('/api/items/1', 'PATCH', { max_days: 1 });
   assert.equal((await a.change(another, 'approved')).data.error, 'invalid_dates');
-  a.db.prepare('UPDATE bookings SET start_date = ?, end_date = ? WHERE id = ?').run(day(-2), day(-1), another);
+  (await a.db.prepare('UPDATE bookings SET start_date = ?, end_date = ? WHERE id = ?').run(day(-2), day(-1), another));
   assert.equal((await a.change(another, 'approved')).status, 400);
 });
 
@@ -162,7 +162,7 @@ test('reviews require return, borrower, valid integer rating, bounded text and u
   assert.equal((await a.borrower(`/api/bookings/${id}/review`, 'POST', { rating: 5, comment: 'x'.repeat(1001) })).status, 400);
   assert.equal((await a.borrower(`/api/bookings/${id}/review`, 'POST', { rating: 4, author_id: 1 })).status, 201);
   assert.equal((await a.borrower(`/api/bookings/${id}/review`, 'POST', { rating: 5 })).data.error, 'already_reviewed');
-  assert.equal(a.db.prepare('SELECT author_id FROM reviews').get().author_id, 2);
+  assert.equal((await a.db.prepare('SELECT author_id FROM reviews').get()).author_id, 2);
 });
 
 test('notifications are private and marking read cannot alter another recipient', async t => {
@@ -187,14 +187,14 @@ test('every admin operation checks current server role and profile cannot elevat
   }
   await a.borrower('/api/me', 'PATCH', { name: 'Insar Batyrgeldi', bio: '', role: 'admin' });
   assert.equal((await a.borrower('/api/admin/items')).status, 403);
-  a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 2").run();
+  (await a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 2").run());
   assert.equal((await a.borrower('/api/admin/items')).status, 200);
-  a.db.prepare("UPDATE users SET role = 'member' WHERE id = 2").run();
+  (await a.db.prepare("UPDATE users SET role = 'member' WHERE id = 2").run());
   assert.equal((await a.borrower('/api/admin/items')).status, 403);
 });
 
 test('admin CRUD creates for a verified owner, reads, edits, archives, restores and deletes', async t => {
-  const a = await start(t); a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 2").run();
+  const a = await start(t); (await a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 2").run());
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
   const created = await a.borrower('/api/admin/items', 'POST', { ...itemInput, owner_id: 1, imageData: png });
   assert.equal(created.status, 201); const id = created.data.item.id; assert.equal(created.data.item.owner_id, 1);
@@ -215,13 +215,13 @@ test('admin CRUD creates for a verified owner, reads, edits, archives, restores 
 
 test('admin preserves booked items, owner, events and reviews while allowing archive', async t => {
   const a = await start(t); const id = await a.returned(); await a.borrower(`/api/bookings/${id}/review`, 'POST', { rating: 5 });
-  a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 2").run();
+  (await a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 2").run());
   assert.equal((await a.borrower('/api/admin/items/1', 'DELETE', {})).data.error, 'item_has_history');
   assert.equal((await a.borrower('/api/admin/items/1', 'PATCH', { owner_id: 3 })).data.error, 'item_has_history');
   assert.equal((await a.borrower('/api/admin/items/1', 'PATCH', { active: false })).status, 200);
   const detail = (await a.owner(`/api/bookings/${id}`)).data;
   assert.equal(detail.events.length, 4); assert.equal(detail.review.rating, 5);
-  assert.deepEqual(a.db.prepare('PRAGMA foreign_key_check').all(), []);
+  assert.deepEqual((await a.db.prepare('PRAGMA foreign_key_check').all()), []);
 });
 
 test('old catalog database migrates safely and lending data survives reopening', async t => {
@@ -236,9 +236,9 @@ test('old catalog database migrates safely and lending data survives reopening',
   assert.equal((await reopened.borrower(`/api/bookings/${id}`)).data.events.length, 4);
   assert.equal((await reopened.anonymous('/api/items/1/reviews')).data.reviews[0].rating, 5);
   assert.equal((await reopened.owner('/api/notifications')).data.unread, 2);
-  assert.equal(reopened.db.prepare('SELECT count(*) AS n FROM users').get().n, 3);
-  assert.equal(reopened.db.prepare('PRAGMA user_version').get().user_version, 2);
-  assert.deepEqual(reopened.db.prepare('PRAGMA foreign_key_check').all(), []); await reopened.close();
+  assert.equal((await reopened.db.prepare('SELECT count(*) AS n FROM users').get()).n, 3);
+  assert.equal((await reopened.db.prepare('PRAGMA user_version').get()).user_version, 2);
+  assert.deepEqual((await reopened.db.prepare('PRAGMA foreign_key_check').all()), []); await reopened.close();
 });
 
 test('new UI messages and API errors have matching English and Russian keys', async () => {

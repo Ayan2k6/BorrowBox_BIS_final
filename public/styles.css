@@ -150,6 +150,9 @@ nav { display:flex; gap:27px; align-items:center; }
 .about-page { max-width:900px; padding:65px 0 80px; margin:auto; min-height:75vh; }
 .about-page>h1 { font-family:Georgia,serif; font-weight:400; font-size:48px; letter-spacing:-1.5px; line-height:1.2; }
 .about-intro { max-width:550px; color:var(--muted); font-size:17px; }
+.support-note { margin:12px 0 0; color:var(--muted); font-size:13px; }
+.support-demo { margin:16px 0 0; font-size:13px; color:var(--muted); }
+.support-demo img { display:block; margin-bottom:8px; border:1px solid var(--line); border-radius:6px; }
 .steps { display:grid; grid-template-columns:repeat(3,1fr); gap:30px; margin:45px 0; }
 .steps article>span { color:#a9ba8e; font-family:Georgia,serif; font-size:40px; }
 .steps h2 { font-size:18px; font-weight:500; margin:10px 0; }

@@ -10,6 +10,8 @@ A campus website for sharing things people only need occasionally: calculators, 
 
 ## Run locally
 
+Public hosting uses **Render Free + Turso Free**, with all data and photos in Turso. See [deployment instructions](docs/PUBLIC_HOSTING.md) and [Render configuration](render.yaml). Production refuses to start without Turso credentials. Local demo accounts are disabled on the public service.
+
 Install Node.js 24 LTS or newer. Open the project folder in VS Code, then run:
 
 ```sh
@@ -45,6 +47,8 @@ These are local demo credentials, not real email accounts. The sample items and 
 The SQLite database is created in `data/borrowbox.sqlite` on first launch. Listings, photos, profiles, favorites and sessions remain after restarting. The database is ignored by Git; each teammate gets a separate local database.
 
 ## Work split
+
+Public mode uses `NODE_ENV=production`, private account passwords, HTTPS cookies and Turso. `DATABASE_PATH` is for local development only; Render stores no working database on disk.
 
 Both parts are integrated. Saken Ayan built the catalog and accounts; Insar Batyrgeldi added the lending workflow and administration.
 
