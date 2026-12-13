@@ -4,9 +4,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server/app.js';
+import { runtimeConfig } from '../server/config.js';
 
-async function start(t, databasePath = ':memory:') {
-  const { server, db } = await createApp({ databasePath });
+async function start(t, databasePath = ':memory:', options = {}) {
+  const { server, db } = await createApp({ ...options, databasePath });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   let closed = false;
@@ -49,6 +50,27 @@ test('serves the app, scripts and illustrations with security headers', async t 
   }
   assert.equal((await request('/server/schema.sql')).status, 404);
   assert.equal((await request('/%2e%2e%5cserver%5cschema.sql')).status, 404);
+});
+
+test('publishes contribution details only for a configured HTTPS checkout and recipient', async t => {
+  const app = await start(t);
+  const request = app.client();
+  assert.equal((await request('/api/meta')).data.donation, null);
+  const demoQr = await request('/assets/donation-demo.png');
+  assert.equal(demoQr.status, 200);
+  assert.equal(demoQr.headers.get('content-type'), 'image/png');
+
+  const valid = { DONATION_URL: 'https://checkout.example.test/fund', DONATION_RECIPIENT: 'Campus fund', DONATION_GOAL_KZT: '50000' };
+  for (const DONATION_URL of ['javascript:alert(1)', 'http://checkout.example.test/fund', 'https://username:token@checkout.example.test/fund']) {
+    assert.equal(runtimeConfig({ ...valid, DONATION_URL }).donation, null);
+  }
+  assert.equal(runtimeConfig({ ...valid, DONATION_RECIPIENT: '  ' }).donation, null);
+  assert.equal(runtimeConfig({ ...valid, DONATION_GOAL_KZT: '-1' }).donation.goalKzt, null);
+
+  const enabled = await start(t, ':memory:', runtimeConfig(valid));
+  assert.deepEqual((await enabled.client()('/api/meta')).data.donation, {
+    url: valid.DONATION_URL, recipient: valid.DONATION_RECIPIENT, goalKzt: 50_000,
+  });
 });
 
 test('registration hashes passwords, starts a session and ignores role escalation', async t => {
