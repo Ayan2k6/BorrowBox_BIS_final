@@ -2,6 +2,19 @@ import { api } from './api.js';
 import { errorMessage, language, localized, t } from './i18n.js';
 
 const messages = {
+  kk: {
+    title: 'Студенттердің ұсыныстары',
+    intro: 'Қажет заттарды ұсынып, пайдаланғыңыз келетін заттарға дауыс беріңіз. Дауыс саны ҚБТУ-ға қай затты алдымен сатып алу керегін анықтауға көмектеседі.',
+    propose: 'Зат ұсыну', demand: 'Дауыс саны бойынша ұсыныстар', decisions: 'Жоспарланған және қолжетімді заттар',
+    noIdeas: 'Кампусқа қажет алғашқы затты ұсыныңыз.',
+    onSite: 'Сол жерде пайдалану', loan: 'Уақытша алып, қайтару', format: 'Затты пайдалану тәсілі',
+    onSiteHint: 'Студенттер кампуста сол жерде пайдалана алатын кез келген затты ұсыныңыз. Мысалы, пианино, бильярд үстелі немесе ойын автоматы.',
+    venue: 'Кампустағы орны', room: 'Бөлме немесе аймақ', roomHint: 'Мысалы, бірінші қабаттағы демалыс бөлмесі',
+    proposed: 'Дауыс беру жүріп жатыр', planned: 'Жоспарланған', available: 'Қолжетімді', status: 'Күйі', manage: 'Күйін өзгерту',
+    vote: 'Дауыс беру', unvote: 'Дауысты қайтарып алу', voted: 'Дауыс берілді', votes: 'Дауыс саны', posted: 'Ұсыныс қосылды.',
+    saved: 'Ұсыныс жаңартылды.', wish_duplicate: 'Мұндай ұсыныс бар. Сол ұсынысқа дауыс бере аласыз.',
+    wish_vote_closed: 'Бұл ұсыныс бойынша дауыс беру аяқталды.', admin_required: 'Ұсыныстың күйін тек әкімші өзгерте алады.',
+  },
   en: {
     title: 'Student wish list', intro: 'Suggest equipment and vote for what you would use. KBTU can use the ranking to decide what to buy next.',
     propose: 'Suggest an item', demand: 'Ideas ranked by votes', decisions: 'Planned and available',
@@ -34,7 +47,7 @@ const wishError = error => msg(error.message) || errorMessage(error.message);
 export function createWishlistUI({ state, escape, option, button, authDialog, openDialog, closeDialog, toast }) {
   let ideas = [];
   let version = 0;
-  const details = idea => [idea['location_' + language], idea.room].filter(Boolean).join(' · ');
+  const details = idea => [localized(idea, 'location'), idea.room].filter(Boolean).join(' · ');
 
   function shell() {
     return '<section class="about-page wishlist-page" aria-labelledby="wishlist-title">' +

@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { language, setLanguage, t, errorMessage, localized } from './i18n.js';
+import { language, languages, locale, setLanguage, t, errorMessage, localized, itemTitle, itemDescription } from './i18n.js';
 import { icon } from './icons.js';
 import { createLendingUI } from './lending-ui.js';
 import { createWishlistUI } from './wishlist-ui.js';
@@ -16,8 +16,9 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': 
 const attr = escape;
 const option = (value, label, selected) => `<option value="${attr(value)}" ${String(value) === String(selected) ? 'selected' : ''}>${escape(label)}</option>`;
 const button = (label, action, className = 'button', extra = '') => `<button type="button" class="${className}" data-action="${action}" ${extra}>${label}</button>`;
-const categoryName = item => item[`category_${language}`];
-const locationName = item => item[`location_${language}`];
+const categoryName = item => localized(item, 'category');
+const locationName = item => localized(item, 'location');
+const languageLabels = { kk: 'KZ', en: 'EN', ru: 'RU' };
 const lending = createLendingUI({ state, escape, button, openDialog, closeDialog, toast, render, itemDialog, authDialog });
 const wishlist = createWishlistUI({ state, escape, option, button, authDialog, openDialog, closeDialog, toast });
 
@@ -32,10 +33,10 @@ function toast(message) {
 function header() {
   return `<header class="site-header"><div class="header-inner">
     <a class="brand" href="#explore" aria-label="BorrowBox">${icon('box')}<span>Borrow<span class="brand-light">Box</span><small>${t('tagline')}</small></span></a>
-    <nav aria-label="${language === 'ru' ? 'Основная навигация' : 'Main navigation'}">
+    <nav aria-label="${t('mainNav')}">
       ${[['explore', 'explore'], ['mine', 'mine'], ['saved', 'saved'], ...(state.user ? [['bookings', 'bookings'], ['notifications', 'notifications']] : []), ['wishlist', 'wishlist'], ['support', 'support'], ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
     </nav>
-    <div class="header-actions"><label class="language-select"><span class="sr-only">${t('language')}</span><select id="language" aria-label="${t('language')}">${option('en', 'EN', language)}${option('ru', 'RU', language)}</select></label>
+    <div class="header-actions"><label class="language-select"><span class="sr-only">${t('language')}</span><select id="language" aria-label="${t('language')}">${languages.map(code => option(code, languageLabels[code], language)).join('')}</select></label>
       ${state.user ? button(`${icon('user')}<span>${escape(state.user.name.split(' ')[0])}</span>`, 'profile', 'button ghost account') : button(t('login'), 'login', 'button ghost')}
       ${button(`${icon('plus')}${t('lend')}`, 'new', 'button primary lend-button')}
     </div>
@@ -84,10 +85,11 @@ function catalog() {
 
 function card(item) {
   const image = item.photo_url || `/assets/${item.art}.svg`;
-  return `<article class="item-card ${!item.active ? 'item-paused' : ''}"><div class="card-image art-${attr(item.category_slug)}"><a href="#item-${item.id}" data-action="detail" data-id="${item.id}" aria-label="${attr(`${t('view')}: ${item.title}`)}"><img src="${attr(image)}" alt="${attr(item.title)}" loading="lazy"></a>
+  const title = itemTitle(item.title);
+  return `<article class="item-card ${!item.active ? 'item-paused' : ''}"><div class="card-image art-${attr(item.category_slug)}"><a href="#item-${item.id}" data-action="detail" data-id="${item.id}" aria-label="${attr(`${t('view')}: ${title}`)}"><img src="${attr(image)}" alt="${attr(title)}" loading="lazy"></a>
     ${button(icon('heart', item.saved ? 'filled' : ''), 'favorite', `save-button ${item.saved ? 'is-saved' : ''}`, `data-id="${item.id}" aria-label="${attr(t(item.saved ? 'unsave' : 'save'))}" aria-pressed="${item.saved}"`)}
     <span class="condition-pill">${t(item.condition)}</span></div><div class="card-body"><div class="card-category">${escape(categoryName(item))}${!item.active ? `<span>${t('paused')}</span>` : ''}</div>
-    <h3><a href="#item-${item.id}" data-action="detail" data-id="${item.id}">${escape(item.title)}</a></h3><p class="card-location">${icon('pin')}${escape(locationName(item))}</p>
+    <h3><a href="#item-${item.id}" data-action="detail" data-id="${item.id}">${escape(title)}</a></h3><p class="card-location">${icon('pin')}${escape(locationName(item))}</p>
     <div class="card-bottom"><span class="free-text">${t('free')}</span><span>${t('days', { count: item.max_days })}</span></div>
     ${state.view === 'mine' ? `<div class="owner-controls">${button(t('edit'), 'edit', 'text-button', `data-id="${item.id}"`)}${button(t(item.active ? 'pause' : 'restore'), 'toggle-active', 'text-button', `data-id="${item.id}"`)}</div>` : ''}</div></article>`;
 }
@@ -108,7 +110,7 @@ async function loadItems() {
   const target = document.querySelector('#items');
   if (!target) return;
   target.setAttribute('aria-busy', 'true');
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ lang: language });
   for (const key of ['q', 'category', 'location', 'condition', 'sort', 'page']) if (state[key]) params.set(key, state[key]);
   const endpoint = scope === 'mine' ? '/api/my/items' : scope === 'saved' ? '/api/favorites' : '/api/items';
   try {
@@ -132,7 +134,7 @@ function about() {
 
 function support() {
   const donation = state.meta.donation;
-  const goal = donation?.goalKzt && new Intl.NumberFormat(language === 'ru' ? 'ru-KZ' : 'en-KZ', {
+  const goal = donation?.goalKzt && new Intl.NumberFormat(locale(), {
     style: 'currency', currency: 'KZT', maximumFractionDigits: 0,
   }).format(donation.goalKzt);
   return `<section class="about-page" aria-labelledby="support-title">
@@ -156,7 +158,8 @@ function support() {
 function render() {
   document.documentElement.lang = language;
   document.querySelector('.skip-link').textContent = t('skip');
-  document.title = language === 'ru' ? 'BorrowBox | Вещи, которыми можно делиться' : 'BorrowBox | A little more sharing';
+  document.title = t('documentTitle');
+  document.querySelector('meta[name="description"]').content = t('metaDescription');
   const protectedView = ['mine', 'saved', 'bookings', 'notifications', 'admin'].includes(state.view) && !state.user;
   const workView = ['bookings', 'notifications', 'admin'].includes(state.view);
   const staticPage = { about, support, wishlist: wishlist.shell }[state.view];
@@ -212,9 +215,9 @@ function itemDialog(item = null, admin = false) {
 async function detailDialog(id) {
   const { item } = await api(`/api/items/${id}`);
   const lendingContent = await lending.detail(item);
-  openDialog(`<div class="detail-art art-${attr(item.category_slug)}"><img src="${attr(item.photo_url || `/assets/${item.art}.svg`)}" alt="${attr(item.title)}"></div>
-    <div class="detail-copy"><p class="eyebrow">${escape(categoryName(item))}</p><h2 id="dialog-title">${escape(item.title)}</h2><div class="detail-pills"><span class="free-pill">${t('free')}</span><span class="condition-pill static">${t(item.condition)}</span></div>
-    <h3>${t('details')}</h3><p class="item-description">${escape(item.description)}</p><div class="detail-facts"><div>${icon('pin')}<span>${t('pickup')}<strong>${escape(locationName(item))}</strong></span></div><div>${icon('clock')}<span>${t('lendingPeriod')}<strong>${t('days', { count: item.max_days })}</strong></span></div></div>
+  openDialog(`<div class="detail-art art-${attr(item.category_slug)}"><img src="${attr(item.photo_url || `/assets/${item.art}.svg`)}" alt="${attr(itemTitle(item.title))}"></div>
+    <div class="detail-copy"><p class="eyebrow">${escape(categoryName(item))}</p><h2 id="dialog-title">${escape(itemTitle(item.title))}</h2><div class="detail-pills"><span class="free-pill">${t('free')}</span><span class="condition-pill static">${t(item.condition)}</span></div>
+    <h3>${t('details')}</h3><p class="item-description">${escape(itemDescription(item))}</p><div class="detail-facts"><div>${icon('pin')}<span>${t('pickup')}<strong>${escape(locationName(item))}</strong></span></div><div>${icon('clock')}<span>${t('lendingPeriod')}<strong>${t('days', { count: item.max_days })}</strong></span></div></div>
     <div class="owner-line"><span class="avatar">${escape(item.owner_name.charAt(0))}</span><div><small>${t('owner')}</small><strong>${escape(item.owner_name)}</strong></div></div>
     <div class="detail-care"><h3>${t('care')}</h3><p>${t('careText')}</p></div><div class="form-actions">${button(`${icon('heart', item.saved ? 'filled' : '')}${t(item.saved ? 'unsave' : 'save')}`, 'favorite', 'button secondary', `data-id="${item.id}" data-detail="true"`)}${state.user?.id === item.owner_id ? button(t('edit'), 'edit', 'button primary', `data-id="${item.id}"`) : ''}</div>${lendingContent}</div>`, 'detail-dialog');
 }

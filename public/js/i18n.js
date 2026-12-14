@@ -1,5 +1,13 @@
+import kazakh from './kazakh.js';
+import { catalogDescription, catalogLabel, catalogTitle, languages } from './catalog-translations.js';
+
+export { languages };
 export const messages = {
+  kk: kazakh,
   en: {
+    documentTitle: 'BorrowBox | A little more sharing',
+    metaDescription: 'Borrow useful things from people around your campus. Share what you already have.',
+    mainNav: 'Main navigation',
     wishlist: 'Wish list',
     support: 'Support', supportTitle: 'Help buy new items for campus',
     supportIntro: 'Voluntary contributions help add equipment that students can borrow, such as calculators, adapters and lab supplies. Borrowing stays free.',
@@ -63,6 +71,9 @@ export const messages = {
     },
   },
   ru: {
+    documentTitle: 'BorrowBox | Вещи, которыми можно делиться',
+    metaDescription: 'Берите нужные вещи у людей в кампусе и делитесь тем, что уже есть у вас.',
+    mainNav: 'Основная навигация',
     wishlist: 'Пожелания',
     support: 'Поддержать', supportTitle: 'Помогите купить новые вещи для кампуса',
     supportIntro: 'Добровольные взносы помогут пополнить каталог калькуляторами, переходниками и оборудованием для лабораторных. Брать вещи по-прежнему бесплатно.',
@@ -127,9 +138,13 @@ export const messages = {
   },
 };
 
-export let language = localStorage.getItem('borrowbox_language') === 'ru' ? 'ru' : 'en';
+const selectedLanguage = localStorage.getItem('borrowbox_language');
+export let language = languages.includes(selectedLanguage) ? selectedLanguage : 'kk';
+const localeByLanguage = { kk: 'kk-KZ', en: 'en-GB', ru: 'ru-RU' };
+export const locale = () => localeByLanguage[language];
+
 export function setLanguage(value) {
-  language = value === 'ru' ? 'ru' : 'en';
+  language = languages.includes(value) ? value : 'kk';
   localStorage.setItem('borrowbox_language', language);
   document.documentElement.lang = language;
 }
@@ -139,4 +154,6 @@ export function t(key, values = {}) {
   return value;
 }
 export function errorMessage(code) { return messages[language].errors[code] || messages[language].errors.server_error; }
-export function localized(row, prefix = 'name') { return row[`${prefix}_${language}`]; }
+export const localized = (row, prefix = 'name') => catalogLabel(row, language, prefix);
+export const itemTitle = title => catalogTitle(title, language);
+export const itemDescription = item => catalogDescription(item, language);
