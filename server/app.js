@@ -6,6 +6,7 @@ import { openDatabase, seedDatabase } from './db.js';
 import { hashPassword, checkPassword, currentUser, publicUser, startSession, endSession } from './auth.js';
 import { HttpError, readJson, sendJson, text, positiveId, parsePhoto } from './http.js';
 import { lendingRoutes } from './lending.js';
+import { wishlistRoutes } from './wishlist.js';
 
 const publicRoot = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -116,6 +117,7 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
       }
       const user = (await currentUser(db, req));
       if (await lendingRoutes({ db, req, res, path, method, user, signedIn, itemInput, getItem })) return;
+      if (await wishlistRoutes({ db, req, res, path, method, user, signedIn })) return;
 
       if (path === '/api/me' && method === 'GET') return sendJson(res, 200, { user: publicUser(user) });
       if (path === '/api/meta' && method === 'GET') {
