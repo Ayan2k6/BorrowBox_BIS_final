@@ -1,5 +1,6 @@
 export const messages = {
   en: {
+    wishlist: 'Wish list',
     support: 'Support', supportTitle: 'Help buy new items for campus',
     supportIntro: 'Voluntary contributions help add equipment that students can borrow, such as calculators, adapters and lab supplies. Borrowing stays free.',
     supportRecipient: 'Payment recipient', supportGoal: 'Fundraising target', supportAction: 'Make a contribution',
@@ -62,6 +63,7 @@ export const messages = {
     },
   },
   ru: {
+    wishlist: 'Пожелания',
     support: 'Поддержать', supportTitle: 'Помогите купить новые вещи для кампуса',
     supportIntro: 'Добровольные взносы помогут пополнить каталог калькуляторами, переходниками и оборудованием для лабораторных. Брать вещи по-прежнему бесплатно.',
     supportRecipient: 'Получатель платежа', supportGoal: 'Цель сбора', supportAction: 'Сделать взнос',

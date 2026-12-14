@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { language, setLanguage, t, errorMessage, localized } from './i18n.js';
 import { icon } from './icons.js';
 import { createLendingUI } from './lending-ui.js';
+import { createWishlistUI } from './wishlist-ui.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -18,6 +19,7 @@ const button = (label, action, className = 'button', extra = '') => `<button typ
 const categoryName = item => item[`category_${language}`];
 const locationName = item => item[`location_${language}`];
 const lending = createLendingUI({ state, escape, button, openDialog, closeDialog, toast, render, itemDialog, authDialog });
+const wishlist = createWishlistUI({ state, escape, option, button, authDialog, openDialog, closeDialog, toast });
 
 function toast(message) {
   const element = document.querySelector('#toast');
@@ -31,7 +33,7 @@ function header() {
   return `<header class="site-header"><div class="header-inner">
     <a class="brand" href="#explore" aria-label="BorrowBox">${icon('box')}<span>Borrow<span class="brand-light">Box</span><small>${t('tagline')}</small></span></a>
     <nav aria-label="${language === 'ru' ? 'Основная навигация' : 'Main navigation'}">
-      ${[['explore', 'explore'], ['mine', 'mine'], ['saved', 'saved'], ...(state.user ? [['bookings', 'bookings'], ['notifications', 'notifications']] : []), ['support', 'support'], ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
+      ${[['explore', 'explore'], ['mine', 'mine'], ['saved', 'saved'], ...(state.user ? [['bookings', 'bookings'], ['notifications', 'notifications']] : []), ['wishlist', 'wishlist'], ['support', 'support'], ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
     </nav>
     <div class="header-actions"><label class="language-select"><span class="sr-only">${t('language')}</span><select id="language" aria-label="${t('language')}">${option('en', 'EN', language)}${option('ru', 'RU', language)}</select></label>
       ${state.user ? button(`${icon('user')}<span>${escape(state.user.name.split(' ')[0])}</span>`, 'profile', 'button ghost account') : button(t('login'), 'login', 'button ghost')}
@@ -157,10 +159,11 @@ function render() {
   document.title = language === 'ru' ? 'BorrowBox | Вещи, которыми можно делиться' : 'BorrowBox | A little more sharing';
   const protectedView = ['mine', 'saved', 'bookings', 'notifications', 'admin'].includes(state.view) && !state.user;
   const workView = ['bookings', 'notifications', 'admin'].includes(state.view);
-  const staticPage = { about, support }[state.view];
+  const staticPage = { about, support, wishlist: wishlist.shell }[state.view];
   app.innerHTML = `${header()}<main id="main" class="container">${staticPage ? staticPage() : protectedView ? `<section class="sign-in-prompt">${icon('user')}<h1>${t('loginTitle')}</h1><p>${t('loginNeeded')}</p>${button(t('login'), 'login', 'button primary')}</section>` : workView ? lending.shell() : catalog()}</main>${footer()}`;
   if (!protectedView) {
-    if (workView) lending.page();
+    if (state.view === 'wishlist') wishlist.load();
+    else if (workView) lending.page();
     else if (!staticPage) loadItems();
   }
   lending.badgeCount();
@@ -230,7 +233,7 @@ function resetFilters() {
 }
 
 async function action(element) {
-  if (await lending.action(element)) return;
+  if (await wishlist.action(element) || await lending.action(element)) return;
   const name = element.dataset.action;
   const id = Number(element.dataset.id);
   if (name === 'close-dialog') return closeDialog();
@@ -271,6 +274,7 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('change', async event => {
+  wishlist.change(event.target);
   if (event.target.id === 'language') { if (dialog.open) closeDialog(); setLanguage(event.target.value); document.querySelector('#toast').classList.remove('visible'); document.querySelector('#toast').textContent = ''; state.searchVersion++; render(); }
   if (event.target.dataset.filter) { state[event.target.dataset.filter] = event.target.value; state.page = 1; await loadItems(); }
   if (event.target.id === 'photo-input') {
@@ -304,7 +308,7 @@ async function fileData(file) {
 document.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.target;
-  if (await lending.submit(form)) return;
+  if (await wishlist.submit(form) || await lending.submit(form)) return;
   if (form.id === 'search-form') { clearTimeout(searchTimer); return loadItems(); }
   if (!['auth-form', 'profile-form', 'item-form'].includes(form.id)) return;
   const submit = form.querySelector('[type="submit"]');
@@ -349,7 +353,7 @@ function navigate() {
   const route = location.hash.slice(1);
   if (['collection', 'main'].includes(route)) return;
   if (dialog.open) closeDialog();
-  const view = ['mine', 'saved', 'about', 'support', 'bookings', 'notifications', 'admin'].includes(route) ? route : 'explore';
+  const view = ['mine', 'saved', 'about', 'support', 'wishlist', 'bookings', 'notifications', 'admin'].includes(route) ? route : 'explore';
   state.searchVersion++;
   if (view !== state.view) resetFilters();
   state.view = view; render();
