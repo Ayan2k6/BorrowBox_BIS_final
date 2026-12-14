@@ -226,3 +226,67 @@ test('items, photos and sessions survive a server restart without duplicate demo
   assert.equal((await reopened('/api/me', 'GET', undefined, { Cookie: cookie })).data.user.email, newUser.email);
   await second.close();
 });
+
+const pianoWish = {
+  title: 'Piano', description: 'A place where students can practise between classes.',
+  format: 'on_site', location_id: 1,
+};
+
+test('signed-in students can suggest items with one location for on-site use', async t => {
+  const { client } = await start(t);
+  const request = client();
+  assert.equal((await request('/api/wishlist', 'POST', pianoWish)).status, 401);
+  await request('/api/auth/register', 'POST', newUser);
+  for (const invalid of [{ location_id: null }, { location_id: 999 }, { format: 'other' }]) {
+    assert.equal((await request('/api/wishlist', 'POST', { ...pianoWish, ...invalid })).status, 400);
+  }
+  const created = await request('/api/wishlist', 'POST', pianoWish);
+  assert.equal(created.status, 201);
+  assert.equal((await request('/api/wishlist', 'POST', { ...pianoWish, title: ' PIANO ' })).status, 409);
+  const { data } = await client()('/api/wishlist');
+  assert.deepEqual(data.ideas.map(({ title, format, location_id, votes, voted }) =>
+    ({ title, format, location_id, votes, voted })),
+  [{ title: 'Piano', format: 'on_site', location_id: 1, votes: 0, voted: 0 }]);
+});
+
+test('wish ranking counts one vote per member, supports revocation and hides voter identities', async t => {
+  const { client } = await start(t);
+  const first = client();
+  const second = client();
+  await first('/api/auth/register', 'POST', newUser);
+  await second('/api/auth/register', 'POST', { ...newUser, email: 'second@borrowbox.test' });
+  const { data: { id } } = await first('/api/wishlist', 'POST', pianoWish);
+  const { data: { id: other } } = await second('/api/wishlist', 'POST', {
+    title: 'Tripod', description: 'Useful for interviews and class projects.', format: 'loan',
+  });
+  const vote = '/api/wishlist/' + id + '/vote';
+  assert.equal((await client()(vote, 'PUT', {})).status, 401);
+  const results = await Promise.all([first(vote, 'PUT', {}), first(vote, 'PUT', {}), second(vote, 'PUT', {})]);
+  assert.deepEqual(results.map(result => result.status), [200, 200, 200]);
+  const memberIdeas = (await first('/api/wishlist')).data.ideas;
+  assert.deepEqual(memberIdeas.map(idea => [idea.id, idea.votes, idea.voted]), [[id, 2, 1], [other, 0, 0]]);
+  const publicIdeas = (await client()('/api/wishlist')).data.ideas;
+  assert.equal(publicIdeas[0].voted, 0);
+  assert.equal(Object.hasOwn(publicIdeas[0], 'author_id'), false);
+  assert.equal((await first(vote, 'DELETE', {})).status, 200);
+  assert.equal((await first('/api/wishlist')).data.ideas[0].votes, 1);
+});
+
+test('admin confirms the fixed place before marking on-site equipment available', async t => {
+  const { db, client } = await start(t);
+  const request = client();
+  const { data: { user } } = await request('/api/auth/register', 'POST', newUser);
+  const { data: { id } } = await request('/api/wishlist', 'POST', pianoWish);
+  const path = '/api/wishlist/' + id;
+  assert.equal((await request(path, 'PATCH', { status: 'planned', location_id: 1 })).status, 403);
+  await db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(user.id);
+  assert.equal((await request(path, 'PATCH', { status: 'available', location_id: 2 })).status, 400);
+  assert.equal((await request(path, 'PATCH', { status: 'planned', location_id: 2 })).status, 200);
+  assert.equal((await request(path + '/vote', 'PUT', {})).status, 409);
+  assert.equal((await request(path, 'PATCH', { status: 'available', location_id: 2, room: 'Recreation room' })).status, 200);
+  const [idea] = (await client()('/api/wishlist')).data.ideas;
+  assert.equal(idea.status, 'available');
+  assert.equal(idea.location_id, 2);
+  assert.equal(idea.room, 'Recreation room');
+  assert.equal((await client()('/api/items')).data.items.some(item => item.title === pianoWish.title), false);
+});
