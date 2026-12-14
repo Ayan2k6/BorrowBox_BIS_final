@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server/app.js';
 import { runtimeConfig } from '../server/config.js';
+import { catalogDescription, catalogTitle } from '../public/js/catalog-translations.js';
 
 async function start(t, databasePath = ':memory:', options = {}) {
   const { server, db } = await createApp({ ...options, databasePath });
@@ -289,4 +290,31 @@ test('admin confirms the fixed place before marking on-site equipment available'
   assert.equal(idea.location_id, 2);
   assert.equal(idea.room, 'Recreation room');
   assert.equal((await client()('/api/items')).data.items.some(item => item.title === pianoWish.title), false);
+});
+
+test('catalog translations include demo listings in search without rewriting their source fields', async t => {
+  const { db, client } = await start(t);
+  const request = client();
+  const title = 'Пример · Веб-камера Logitech C920';
+  const description = 'Для онлайн-защиты, собеседования или записи презентации на компьютере без камеры. ' +
+    'Карточка и состояние демонстрационные, выдача не подтверждена.\n\n' +
+    'Фото Pmwiki1, Wikimedia Commons, CC0 1.0, уменьшено. https://commons.wikimedia.org/wiki/File:Webcam_01.jpg';
+  await db.prepare('UPDATE items SET title = ?, description = ? WHERE id = 1').run(title, description);
+  for (const query of ['Logitech C920 webcam', 'ВЕБ-КАМЕРАСЫ', 'project online', 'онлайн қорғауға']) {
+    const result = await request('/api/items?q=' + encodeURIComponent(query));
+    assert.equal(result.data.total, 1, query);
+    assert.equal(result.data.items[0].title, title);
+  }
+  const facets = await request('/api/search?q=' + encodeURIComponent('КІТАПХАНА'));
+  assert.equal(facets.data.locations[0].name_en, 'Library');
+
+  assert.equal(catalogTitle(title, 'en'), 'Example · Logitech C920 webcam');
+  const copy = catalogDescription({ title, description }, 'kk');
+  assert.match(copy, /Жобаны онлайн қорғауға/);
+  assert.match(copy, /Pmwiki1, Wikimedia Commons, CC0 1.0/);
+  assert.match(copy, /https:\/\/commons\.wikimedia\.org\/wiki\/File:Webcam_01\.jpg/);
+  assert.equal(catalogDescription({ title, description }, 'ru'), description);
+  const changed = { title, description: 'Владелец уточнил состояние камеры.' };
+  assert.equal(catalogDescription(changed, 'en'), changed.description);
+  assert.equal(catalogTitle('Складной велосипед участника', 'en'), 'Складной велосипед участника');
 });
