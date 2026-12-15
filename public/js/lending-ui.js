@@ -1,5 +1,5 @@
 import { api } from './api.js';
-import { itemTitle, locale, t, errorMessage } from './i18n.js';
+import { itemTitle, locale, localized, t, errorMessage } from './i18n.js';
 import './lending-messages.js';
 
 export function createLendingUI({ state, escape, button, openDialog, closeDialog, toast, render, itemDialog, authDialog }) {
@@ -22,6 +22,21 @@ export function createLendingUI({ state, escape, button, openDialog, closeDialog
     } catch { /* The page's Refresh action reports connection errors. */ }
   }
 
+  function requestsList(requests) {
+    return `<section class="booking-group"><h2>${t('listingRequests')} (${requests.length})</h2>${requests.length
+      ? requests.map(item => `<article class="booking-card"><div>
+          <h3>${e(itemTitle(item.title))}</h3><p>${e(item.owner_name)} · ${e(localized(item, 'category'))} · ${e(localized(item, 'location'))}</p>
+          <p>${t(item.condition)} · ${t('days', { count: item.max_days })}</p>
+          <p class="item-description">${e(item.description)}</p>
+          ${item.photo_id ? `<a href="/media/${item.photo_id}" target="_blank" rel="noopener">${t('photo')}</a>` : ''}
+        </div><div class="booking-side"><form class="stack-form" data-listing-review="${item.id}" data-revision="${item.revision}">
+          <label>${t('listingReason')}<textarea name="reason" maxlength="500" rows="2"></textarea></label>
+          <div class="form-actions"><button class="button primary" name="decision" value="approved">${t('listingApprove')}</button>
+          <button class="button secondary" name="decision" value="rejected">${t('listingReject')}</button></div>
+          <p class="form-error" role="alert"></p></form></div></article>`).join('')
+      : `<p class="muted">${t('noListingRequests')}</p>`}</section>`;
+  }
+
   async function page() {
     const target = document.querySelector('#workspace');
     if (!target) return;
@@ -38,9 +53,8 @@ export function createLendingUI({ state, escape, button, openDialog, closeDialog
         html = `<div class="page-tools">${button(t('markAllRead'), 'notifications-read', 'button secondary')}</div>` + (notifications.length ? notifications.map(row => `<article class="booking-card ${row.is_read ? '' : 'notification-unread'}"><div><h3>${t(`notice_${row.message_key}`)}</h3><p>${e(itemTitle(row.item_title))}</p><small>${timestamp(row.created_at)} · ${t(row.is_read ? 'read' : 'unread')}</small></div>${button(t('viewBooking'), 'notification-open', 'button secondary', `data-id="${row.booking_id}" data-notification="${row.id}"`)}</article>`).join('') : `<p>${t('noNotifications')}</p>`);
       } else {
         if (state.user?.role !== 'admin') { target.innerHTML = `<p role="alert">${t('adminDenied')}</p>`; return; }
-        const [listing, accounts] = await Promise.all([api('/api/admin/items'), api('/api/admin/users')]);
-        state.adminUsers = accounts.users;
-        html = `<p class="page-intro">${t('adminText')}</p><div class="page-tools">${button(t('adminNew'), 'admin-new', 'button primary')}<span>${t('itemCount', { count: listing.items.length })}</span></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>ID</th><th>${t('title')}</th><th>${t('owner')}</th><th>${t('condition')}</th><th>${t('edit')}</th></tr></thead><tbody>${listing.items.map(row => `<tr><td>${row.id}</td><td><strong>${e(itemTitle(row.title))}</strong><small>${t(row.active ? 'active' : 'paused')}${row.has_history ? ` · ${t('historyKept')}` : ''}</small></td><td>${e(row.owner_name)}</td><td>${t(row.condition)}</td><td><div class="table-actions">${button(t('adminEdit'), 'admin-edit', 'button secondary', `data-id="${row.id}"`)}${button(t(row.active ? 'archive' : 'restoreAdmin'), 'admin-toggle', 'button secondary', `data-id="${row.id}" data-active="${Boolean(row.active)}"`)}${button(t('deleteItem'), 'admin-delete', 'button danger', `data-id="${row.id}" ${row.has_history ? 'disabled' : ''}`)}</div></td></tr>`).join('')}</tbody></table></div>`;
+        const [listing, queue] = await Promise.all([api('/api/admin/items'), api('/api/admin/listing-requests')]);
+        html = requestsList(queue.requests) + `<p class="page-intro">${t('adminText')}</p><div class="page-tools">${button(t('campusAdd'), 'admin-new', 'button primary')}<span>${t('itemCount', { count: listing.items.length })}</span></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>ID</th><th>${t('title')}</th><th>${t('owner')}</th><th>${t('condition')}</th><th>${t('edit')}</th></tr></thead><tbody>${listing.items.filter(row => row.publication_status === 'approved').map(row => `<tr><td>${row.id}</td><td><strong>${e(itemTitle(row.title))}</strong><small>${t(row.active ? 'active' : 'paused')}${row.has_history ? ` · ${t('historyKept')}` : ''}</small></td><td>${e(row.owner_name)}</td><td>${t(row.condition)}</td><td><div class="table-actions">${button(t('adminEdit'), 'admin-edit', 'button secondary', `data-id="${row.id}"`)}${button(t(row.active ? 'archive' : 'restoreAdmin'), 'admin-toggle', 'button secondary', `data-id="${row.id}" data-active="${Boolean(row.active)}"`)}${button(t('deleteItem'), 'admin-delete', 'button danger', `data-id="${row.id}" ${row.has_history ? 'disabled' : ''}`)}</div></td></tr>`).join('')}</tbody></table></div>`;
       }
       if (state.view === view && state.searchVersion === version && target.isConnected) target.innerHTML = html;
       badgeCount();
@@ -116,6 +130,24 @@ export function createLendingUI({ state, escape, button, openDialog, closeDialog
   }
 
   async function submit(form) {
+    if (form.dataset.listingReview) {
+      const controls = [...form.querySelectorAll('button')];
+      const decision = form.dataset.decision;
+      if (!decision || controls.some(control => control.disabled)) return true;
+      controls.forEach(control => { control.disabled = true; });
+      try {
+        await api('/api/admin/listing-requests/' + form.dataset.listingReview, {
+          method: 'PATCH',
+          body: { status: decision, reason: form.elements.reason.value, revision: Number(form.dataset.revision) },
+        });
+        await page();
+        toast(t(decision === 'approved' ? 'itemPublished' : 'listingRejected'));
+      } catch (error) {
+        if (error.message === 'listing_review_closed') { await page(); toast(errorMessage(error.message)); }
+        else form.querySelector('.form-error').textContent = errorMessage(error.message);
+      } finally { controls.forEach(control => { control.disabled = false; }); }
+      return true;
+    }
     if (!['booking-form', 'review-form'].includes(form.id)) return false;
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
