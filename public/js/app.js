@@ -32,7 +32,7 @@ function toast(message) {
 
 function header() {
   return `<header class="site-header"><div class="header-inner">
-    <a class="brand" href="#explore" aria-label="BorrowBox">${icon('box')}<span>Borrow<span class="brand-light">Box</span><small>${t('tagline')}</small></span></a>
+    <a class="brand" href="#explore" aria-label="Ortaq Söre">${icon('box')}<span>Ortaq<span class="brand-light"> Söre</span><small>${t('tagline')}</small></span></a>
     <nav aria-label="${t('mainNav')}">
       ${[['explore', 'explore'], ['mine', 'mine'], ['saved', 'saved'], ...(state.user ? [['bookings', 'bookings'], ['notifications', 'notifications']] : []), ['wishlist', 'wishlist'], ['support', 'support'], ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
     </nav>
@@ -44,7 +44,7 @@ function header() {
 }
 
 function footer() {
-  return `<footer class="site-footer"><div><a class="footer-brand" href="#explore">${icon('box')} BorrowBox</a><p>${t('footerText')}</p></div>
+  return `<footer class="site-footer"><div><a class="footer-brand" href="#explore">${icon('box')} Ortaq Söre</a><p>${t('footerText')}</p></div>
     <div class="footer-end"><a href="#about">${t('about')}</a><p>${t('team')}</p>${state.meta?.features.demo_accounts ? `<small>${t('sample')}</small>` : ''}</div></footer>`;
 }
 
@@ -53,7 +53,7 @@ function hero() {
     <h1 id="hero-title">${t('heroTitle')}</h1><p class="hero-description">${t('heroText')}</p>
     <div class="hero-actions"><a class="button primary" href="#collection">${t('heroButton')}${icon('arrow')}</a><span>${icon('leaf')}${t('heroNote')}</span></div></div>
     <div class="hero-art" aria-hidden="true"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div>
-      <div class="floating-label">${icon('leaf')}${t('heroLabel')}</div><div class="hero-item-card"><div class="hero-item-image"><img src="/assets/tent.svg" alt=""></div><div><span class="tiny-label">BORROWBOX ${t('collectionLabel')}</span><h2>${t('heroCard')}</h2><p>${t('heroCardSub')}</p><span class="free-pill">${icon('check')}${t('free')}</span></div></div>
+      <div class="floating-label">${icon('leaf')}${t('heroLabel')}</div><div class="hero-item-card"><div class="hero-item-image"><img src="/assets/tent.svg" alt=""></div><div><span class="tiny-label">ORTAQ SÖRE ${t('collectionLabel')}</span><h2>${t('heroCard')}</h2><p>${t('heroCardSub')}</p><span class="free-pill">${icon('check')}${t('free')}</span></div></div>
       <div class="little-card">${icon('box')}<span>${t('smallSlogan')}</span></div></div></section>`;
 }
 
@@ -74,7 +74,7 @@ function catalog() {
   const title = scope === 'mine' ? 'mineTitle' : scope === 'saved' ? 'savedTitle' : 'collection';
   const subtitle = scope === 'mine' ? 'mineText' : scope === 'saved' ? 'savedText' : 'collectionSub';
   return `${scope === 'explore' ? hero() : ''}<section id="collection" class="collection ${scope !== 'explore' ? 'inner-collection' : ''}">
-    <div class="section-heading"><div><p class="eyebrow section-kicker">BORROWBOX / ${scope === 'explore' ? t('collectionLabel') : t(scope).toLocaleUpperCase(language)}</p><h2>${t(title)}</h2><p>${t(subtitle)}</p></div>${scope === 'mine' ? button(`${icon('plus')}${t('lend')}`, 'new', 'button primary') : ''}</div>
+    <div class="section-heading"><div><p class="eyebrow section-kicker">ORTAQ SÖRE / ${scope === 'explore' ? t('collectionLabel') : t(scope).toLocaleUpperCase(language)}</p><h2>${t(title)}</h2><p>${t(subtitle)}</p></div>${scope === 'mine' ? button(`${icon('plus')}${t('lend')}`, 'new', 'button primary') : ''}</div>
     ${searchBar()}<div class="category-tabs" aria-label="${t('category')}">
       ${button(`${icon('box')}${t('all')}`, 'category', `category-tab ${!state.category ? 'active' : ''}`, 'data-id="" aria-pressed="' + !state.category + '"')}
       ${state.meta.categories.map(category => button(`${icon(category.slug)}${escape(localized(category))}`, 'category', `category-tab ${String(category.id) === state.category ? 'active' : ''}`, `data-id="${category.id}" aria-pressed="${String(category.id) === state.category}"`)).join('')}
@@ -129,7 +129,7 @@ async function loadItems() {
 }
 
 function about() {
-  return `<section class="about-page"><p class="eyebrow">BORROWBOX / ${t('communityLabel')}</p><h1>${t('aboutTitle')}</h1><p class="about-intro">${t('aboutIntro')}</p><div class="steps">${[1, 2, 3].map(number => `<article><span>0${number}</span><h2>${t(`step${number}`)}</h2><p>${t(`step${number}Text`)}</p></article>`).join('')}</div><div class="community-note">${icon('leaf')}<div><h2>${t('community')}</h2><p>${t('communityText')}</p></div></div><a href="#explore" class="button primary">${t('heroButton')}${icon('arrow')}</a></section>`;
+  return `<section class="about-page"><p class="eyebrow">ORTAQ SÖRE / ${t('communityLabel')}</p><h1>${t('aboutTitle')}</h1><p class="about-intro">${t('aboutIntro')}</p><div class="steps">${[1, 2, 3].map(number => `<article><span>0${number}</span><h2>${t(`step${number}`)}</h2><p>${t(`step${number}Text`)}</p></article>`).join('')}</div><div class="community-note">${icon('leaf')}<div><h2>${t('community')}</h2><p>${t('communityText')}</p></div></div><a href="#explore" class="button primary">${t('heroButton')}${icon('arrow')}</a></section>`;
 }
 
 function support() {
@@ -144,7 +144,7 @@ function support() {
       ${donation ? `<h2>${t('supportRecipient')}</h2><p>${escape(donation.recipient)}</p>
         ${goal ? `<p><strong>${t('supportGoal')}</strong> ${escape(goal)}</p>` : ''}`
         : `<h2>${t('supportPendingTitle')}</h2><p>${t('supportPendingText')}</p>
-          <figure class="support-demo"><img src="/assets/donation-demo.png" width="152" height="152" alt="${t('supportDemoAlt')}">
+          <figure class="support-demo"><img src="/assets/donation-demo.svg" width="152" height="152" alt="${t('supportDemoAlt')}">
             <figcaption>${t('supportDemoCaption')}</figcaption></figure>`}
     </div></div>
     <div class="hero-actions">
@@ -200,7 +200,7 @@ function profileDialog() {
 function itemDialog(item = null, admin = false) {
   if (!state.user) return authDialog();
   const value = item || { category_id: '', location_id: '', condition: 'good', max_days: 3 };
-  openDialog(`<div class="dialog-heading"><p class="eyebrow">BORROWBOX / ${t('shareLabel')}</p><h2 id="dialog-title">${t(item ? 'editItem' : 'newItem')}</h2><p>${t('newItemText')}</p></div>
+  openDialog(`<div class="dialog-heading"><p class="eyebrow">ORTAQ SÖRE / ${t('shareLabel')}</p><h2 id="dialog-title">${t(item ? 'editItem' : 'newItem')}</h2><p>${t('newItemText')}</p></div>
     <form id="item-form" class="stack-form" novalidate data-id="${item?.id || ''}" data-admin="${admin}">${admin ? `<label>${t('adminOwner')}<select name="owner_id">${(state.adminUsers || []).map(row => option(row.id, row.name, value.owner_id || state.user.id)).join('')}</select></label>` : ''}<label>${t('title')}<input name="title" value="${attr(value.title || '')}" placeholder="${t('titlePlaceholder')}" maxlength="90" required></label>
     <label>${t('description')}<textarea name="description" rows="4" minlength="15" maxlength="1500" placeholder="${t('descriptionPlaceholder')}" required>${escape(value.description || '')}</textarea></label>
     <div class="form-row"><label>${t('category')}<select name="category_id" required>${option('', t('chooseCategory'), value.category_id)}${state.meta.categories.map(row => option(row.id, localized(row), value.category_id)).join('')}</select></label>
@@ -246,8 +246,7 @@ async function action(element) {
   if (name === 'new') return itemDialog();
   if (name === 'demo') {
     dialog.querySelector('[name="email"]').value = 'ayan@borrowbox.test';
-    dialog.querySelector('[name="password"]').value = 'BorrowBox24!';
-    dialog.querySelector('[type="submit"]').focus();
+    dialog.querySelector('[name="password"]').focus();
     return;
   }
   if (name === 'logout') {

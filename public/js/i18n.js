@@ -5,7 +5,7 @@ export { languages };
 export const messages = {
   kk: kazakh,
   en: {
-    documentTitle: 'BorrowBox | A little more sharing',
+    documentTitle: 'Ortaq Söre | A little more sharing',
     metaDescription: 'Borrow useful things from people around your campus. Share what you already have.',
     mainNav: 'Main navigation',
     wishlist: 'Wish list',
@@ -35,9 +35,9 @@ export const messages = {
     itemPaused: 'Listing paused. You can list it again from My listings.', itemRestored: 'Your item is listed again.',
     itemSaved: 'Item saved.', itemUnsaved: 'Removed from saved.', loginNeeded: 'Sign in to keep your listings and saved items together.',
     close: 'Close', email: 'Email', password: 'Password', name: 'Name', bio: 'A little about you',
-    loginTitle: 'Welcome back', loginText: 'Your campus collection is right here.', registerTitle: 'Join BorrowBox',
+    loginTitle: 'Welcome back', loginText: 'Your campus collection is right here.', registerTitle: 'Join Ortaq Söre',
     registerText: 'Share something useful with people around you.', register: 'Create account', noAccount: 'New here?',
-    haveAccount: 'Already have an account?', demo: 'Fill demo account', passwordHint: 'Use 8 to 128 characters.',
+    haveAccount: 'Already have an account?', demo: 'Fill demo email', passwordHint: 'Use 8 to 128 characters.',
     loginSuccess: 'You’re signed in.', registerSuccess: 'Your account is ready.', logoutSuccess: 'You’re signed out.',
     profileTitle: 'Make yourself at home', profileText: 'Your name appears next to the items you share. Your email stays private.',
     saveChanges: 'Save changes', profileSaved: 'Your profile is updated.', newItem: 'What would you like to share?',
@@ -53,12 +53,12 @@ export const messages = {
     relatedCategories: 'Matching categories', relatedLocations: 'Matching places', categoryFilter: 'Category: {name}',
     footerText: 'Useful things deserve another turn.', team: 'A campus project by Saken Ayan & Insar Batyrgeldi.',
     sample: 'Demo collection: sample listings and illustrations.', aboutTitle: 'Good things are better shared.',
-    aboutIntro: 'BorrowBox is a place for students to share things they only need from time to time.',
+    aboutIntro: 'Ortaq Söre is a place for students to share things they only need from time to time.',
     step1: 'Find what you need', step1Text: 'Browse the collection and check the pickup location, condition and lending period.',
     step2: 'Share what you have', step2Text: 'Add a clear description and a photo. Pause your listing whenever you need the item yourself.',
     step3: 'Look after it', step3Text: 'Treat a borrowed item with care and return it as agreed.',
     community: 'Start close to home', communityText: 'The first collection is for one campus. Keep pickup in a shared public place and make the condition clear before handing anything over.',
-    offlineTitle: 'We couldn’t load the collection', offlineText: 'Check that the BorrowBox server is running, then try again.', retry: 'Try again',
+    offlineTitle: 'We couldn’t load the collection', offlineText: 'Check that the Ortaq Söre server is running, then try again.', retry: 'Try again',
     errors: {
       network_error: 'Couldn’t reach the server. Please try again.', invalid_fields: 'Check the fields. Name: 2–70 characters; item name: 3–90; description: 15–1500; lending period: 1–30 days.',
       invalid_email: 'Enter a valid email address.', password_length: 'Your password needs 8 to 128 characters.',
@@ -71,7 +71,7 @@ export const messages = {
     },
   },
   ru: {
-    documentTitle: 'BorrowBox | Вещи, которыми можно делиться',
+    documentTitle: 'Ortaq Söre | Вещи, которыми можно делиться',
     metaDescription: 'Берите нужные вещи у людей в кампусе и делитесь тем, что уже есть у вас.',
     mainNav: 'Основная навигация',
     wishlist: 'Пожелания',
@@ -101,9 +101,9 @@ export const messages = {
     itemPaused: 'Объявление на паузе. Его можно вернуть в разделе «Мои объявления».', itemRestored: 'Вещь снова в каталоге.',
     itemSaved: 'Добавлено в избранное.', itemUnsaved: 'Убрано из избранного.', loginNeeded: 'Войдите, чтобы управлять объявлениями и сохранять вещи.',
     close: 'Закрыть', email: 'Электронная почта', password: 'Пароль', name: 'Имя', bio: 'Немного о себе',
-    loginTitle: 'С возвращением', loginText: 'Ваш кампусный каталог уже здесь.', registerTitle: 'Присоединиться к BorrowBox',
+    loginTitle: 'С возвращением', loginText: 'Ваш кампусный каталог уже здесь.', registerTitle: 'Присоединиться к Ortaq Söre',
     registerText: 'Поделитесь полезной вещью с теми, кто рядом.', register: 'Создать аккаунт', noAccount: 'Ещё нет аккаунта?',
-    haveAccount: 'Уже есть аккаунт?', demo: 'Заполнить демоаккаунт', passwordHint: 'От 8 до 128 символов.',
+    haveAccount: 'Уже есть аккаунт?', demo: 'Вставить демо-почту', passwordHint: 'От 8 до 128 символов.',
     loginSuccess: 'Вы вошли в аккаунт.', registerSuccess: 'Аккаунт создан.', logoutSuccess: 'Вы вышли из аккаунта.',
     profileTitle: 'Расскажите о себе', profileText: 'Ваше имя видно рядом с объявлениями. Почта видна только вам.',
     saveChanges: 'Сохранить изменения', profileSaved: 'Профиль обновлён.', newItem: 'Чем хотите поделиться?',
@@ -119,12 +119,12 @@ export const messages = {
     relatedCategories: 'Подходящие категории', relatedLocations: 'Подходящие места', categoryFilter: 'Категория: {name}',
     footerText: 'Полезные вещи могут пригодиться снова.', team: 'Учебный проект Saken Ayan и Insar Batyrgeldi.',
     sample: 'Демокаталог: учебные объявления и иллюстрации.', aboutTitle: 'Хорошими вещами можно делиться.',
-    aboutIntro: 'BorrowBox помогает студентам делиться вещами, которые нужны лишь время от времени.',
+    aboutIntro: 'Ortaq Söre помогает студентам делиться вещами, которые нужны лишь время от времени.',
     step1: 'Найдите нужное', step1Text: 'Посмотрите каталог, место передачи, состояние и максимальный срок пользования.',
     step2: 'Поделитесь своим', step2Text: 'Добавьте понятное описание и фото. Поставьте объявление на паузу, если вещь нужна вам самим.',
     step3: 'Позаботьтесь о вещи', step3Text: 'Бережно обращайтесь с чужой вещью и верните её, как договорились.',
     community: 'Начнём с одного кампуса', communityText: 'Первый каталог рассчитан на один кампус. Встречайтесь в общедоступном месте и заранее обсуждайте состояние вещи.',
-    offlineTitle: 'Не удалось загрузить каталог', offlineText: 'Убедитесь, что сервер BorrowBox запущен, и попробуйте снова.', retry: 'Попробовать снова',
+    offlineTitle: 'Не удалось загрузить каталог', offlineText: 'Убедитесь, что сервер Ortaq Söre запущен, и попробуйте снова.', retry: 'Попробовать снова',
     errors: {
       network_error: 'Нет связи с сервером. Попробуйте ещё раз.', invalid_fields: 'Проверьте поля: имя 2–70 символов, название 3–90, описание 15–1500, срок 1–30 дней.',
       invalid_email: 'Введите корректную электронную почту.', password_length: 'Пароль должен содержать от 8 до 128 символов.',
@@ -138,14 +138,15 @@ export const messages = {
   },
 };
 
-const selectedLanguage = localStorage.getItem('borrowbox_language');
+const languageKey = 'ortaq_sore_language';
+const selectedLanguage = localStorage.getItem(languageKey) ?? localStorage.getItem('borrowbox_language');
 export let language = languages.includes(selectedLanguage) ? selectedLanguage : 'kk';
 const localeByLanguage = { kk: 'kk-KZ', en: 'en-GB', ru: 'ru-RU' };
 export const locale = () => localeByLanguage[language];
 
 export function setLanguage(value) {
   language = languages.includes(value) ? value : 'kk';
-  localStorage.setItem('borrowbox_language', language);
+  localStorage.setItem(languageKey, language);
   document.documentElement.lang = language;
 }
 export function t(key, values = {}) {
