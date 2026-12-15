@@ -6,6 +6,8 @@ import { openDatabase, seedDatabase } from './db.js';
 import { hashPassword, checkPassword, currentUser, publicUser, startSession, endSession } from './auth.js';
 import { HttpError, readJson, sendJson, text, positiveId, parsePhoto } from './http.js';
 import { lendingRoutes } from './lending.js';
+import { wishlistRoutes } from './wishlist.js';
+import { catalogDescription, catalogLabel, catalogTitle, languages } from '../public/js/catalog-translations.js';
 
 const publicRoot = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -116,6 +118,7 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
       }
       const user = (await currentUser(db, req));
       if (await lendingRoutes({ db, req, res, path, method, user, signedIn, itemInput, getItem })) return;
+      if (await wishlistRoutes({ db, req, res, path, method, user, signedIn })) return;
 
       if (path === '/api/me' && method === 'GET') return sendJson(res, 200, { user: publicUser(user) });
       if (path === '/api/meta' && method === 'GET') {
@@ -165,10 +168,10 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
       if (path === '/api/search' && method === 'GET') {
         const q = (url.searchParams.get('q') || '').trim().slice(0, 100).toLowerCase();
         // JS lowercasing also handles Cyrillic, unlike SQLite's default LOWER().
-        const matches = value => value.toLowerCase().includes(q);
+        const matches = row => languages.some(language => catalogLabel(row, language).toLowerCase().includes(q));
         return sendJson(res, 200, {
-          categories: q ? (await db.prepare('SELECT * FROM categories').all()).filter(row => matches(`${row.name_en} ${row.name_ru}`)) : [],
-          locations: q ? (await db.prepare('SELECT * FROM locations').all()).filter(row => matches(`${row.name_en} ${row.name_ru}`)) : [],
+          categories: q ? (await db.prepare('SELECT * FROM categories').all()).filter(matches) : [],
+          locations: q ? (await db.prepare('SELECT * FROM locations').all()).filter(matches) : [],
         });
       }
       if (['/api/items', '/api/my/items', '/api/favorites'].includes(path) && method === 'GET') {
@@ -188,8 +191,17 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         }
         let rows = (await db.prepare(`SELECT ${columns} ${joins} WHERE ${where} ORDER BY i.id DESC`).all(user?.id || 0, ...params));
         const q = (url.searchParams.get('q') || '').trim().slice(0, 100).toLowerCase();
-        if (q) rows = rows.filter(row => [row.title, row.description, row.category_en, row.category_ru, row.location_en, row.location_ru].some(value => value.toLowerCase().includes(q)));
-        if (url.searchParams.get('sort') === 'title') rows.sort((a, b) => a.title.localeCompare(b.title));
+        if (q) rows = rows.filter(row => [row.title, row.description, ...languages.flatMap(language => [
+          catalogTitle(row.title, language), catalogDescription(row, language),
+          catalogLabel(row, language, 'category'), catalogLabel(row, language, 'location'),
+        ])].some(value => value.toLowerCase().includes(q)));
+        if (url.searchParams.get('sort') === 'title') {
+          const language = url.searchParams.get('lang');
+          if (languages.includes(language)) {
+            const collator = new Intl.Collator(language);
+            rows.sort((a, b) => collator.compare(catalogTitle(a.title, language), catalogTitle(b.title, language)));
+          } else rows.sort((a, b) => a.title.localeCompare(b.title));
+        }
         const total = rows.length;
         const page = Math.max(1, Math.min(10000, Math.trunc(Number(url.searchParams.get('page'))) || 1));
         return sendJson(res, 200, { items: rows.slice((page - 1) * 8, page * 8).map(presentItem), total, page, page_size: 8 });

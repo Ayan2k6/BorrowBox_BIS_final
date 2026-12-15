@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: borrowbox-bis
+    name: ortaq-sore
     runtime: node
     plan: free
     region: frankfurt

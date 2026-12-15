@@ -103,3 +103,23 @@ CREATE INDEX IF NOT EXISTS bookings_availability ON bookings(item_id, status, st
 CREATE INDEX IF NOT EXISTS bookings_borrower ON bookings(borrower_id);
 CREATE INDEX IF NOT EXISTS notifications_recipient ON notifications(recipient_id, is_read);
 CREATE INDEX IF NOT EXISTS booking_events_booking ON booking_events(booking_id, id);
+
+CREATE TABLE IF NOT EXISTS wishlist (
+  id INTEGER PRIMARY KEY,
+  author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  title_key TEXT NOT NULL,
+  description TEXT NOT NULL,
+  format TEXT NOT NULL CHECK (format IN ('loan', 'on_site')),
+  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'planned', 'available')),
+  location_id INTEGER REFERENCES locations(id) ON DELETE RESTRICT,
+  room TEXT NOT NULL DEFAULT '',
+  UNIQUE (title_key, format),
+  CHECK ((format = 'loan' AND location_id IS NULL) OR (format = 'on_site' AND location_id IS NOT NULL))
+);
+
+CREATE TABLE IF NOT EXISTS wishlist_votes (
+  wish_id INTEGER NOT NULL REFERENCES wishlist(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (wish_id, user_id)
+);

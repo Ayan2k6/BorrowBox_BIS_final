@@ -1,4 +1,4 @@
-# BorrowBox
+# Ortaq Söre
 
 A campus website for sharing things people only need occasionally: calculators, tools, a tent or a projector.
 
@@ -6,11 +6,13 @@ A campus website for sharing things people only need occasionally: calculators, 
 
 **Course:** Basics of Information Systems
 
-**Repository:** https://github.com/Ayan2k6/BorrowBox_BIS_final
+**Live site:** https://ortaq-sore.onrender.com
+
+**Repository:** https://github.com/Ayan2k6/ortaq-sore
 
 ## Run locally
 
-Public hosting uses **Render Free + Turso Free**, with all data and photos in Turso. See [deployment instructions](docs/PUBLIC_HOSTING.md) and [Render configuration](render.yaml). Production refuses to start without Turso credentials. Local demo accounts are disabled on the public service.
+Public hosting uses **Render Free + Turso Free**, with all data and photos in Turso. See [the Render configuration](render.yaml). Production refuses to start without Turso credentials. Local demo accounts are disabled on the public service.
 
 Install Node.js 24 LTS or newer. Open the project folder in VS Code, then run:
 
@@ -32,19 +34,13 @@ For the integration checks:
 npm test
 ```
 
-The VS Code debugger also includes a **Run BorrowBox** configuration.
+The VS Code debugger also includes a **Run Ortaq Söre** configuration.
 
 ## Demo accounts
 
-| Account | Email | Password |
-| --- | --- | --- |
-| Saken Ayan | ayan@borrowbox.test | BorrowBox24! |
-| Insar Batyrgeldi | insar@borrowbox.test | BorrowBox24! |
-| Sample member | member@borrowbox.test | BorrowBox24! |
+The local catalog includes sample listings and demo accounts. Create a local account to test the app with your own password. Demo accounts are disabled on the public deployment.
 
-These are local demo credentials, not real email accounts. The sample items and illustrations are demonstration data.
-
-The SQLite database is created in `data/borrowbox.sqlite` on first launch. Listings, photos, profiles, favorites and sessions remain after restarting. The database is ignored by Git; each teammate gets a separate local database.
+Local SQLite data is created in `data/ortaq-sore.sqlite` on first launch. An existing `data/borrowbox.sqlite` file continues to be used. Listings, photos, profiles, favorites and sessions remain after restarting. The database is ignored by Git; each teammate gets a separate local database.
 
 ## Work split
 
@@ -61,7 +57,7 @@ Both parts are integrated. Saken Ayan built the catalog and accounts; Insar Baty
 | Search, filters, sorting and pagination | Reviews after a completed loan |
 | Publish, edit, pause and restore listings | Admin panel with CRUD and role checks |
 | Image upload and private favorites | Final integration and full demonstration |
-| English and Russian interface | Translations for the new screens |
+| Kazakh, English and Russian interface | Translations for the new screens |
 
 Both teammates should understand the database relationships and rehearse the final presentation together. The test suite covers both parts and their integration.
 
@@ -79,10 +75,10 @@ Administrators have a separate panel with listing CRUD, including owner selectio
 
 ### Enable a local administrator
 
-Start the app once to create the demo accounts, then run this trusted local command:
+Create a local account, then run this command with the email you used:
 
 ```sh
-node server/set-role.js insar@borrowbox.test admin
+node server/set-role.js you@example.test admin
 ```
 
 Refresh the page or sign in again to see **Admin**. Public registration and profile editing cannot grant this role. To demote an administrator, use the same command with `member`; it refuses to remove the last administrator. There is no public role-changing endpoint. No demo account receives admin rights automatically.
@@ -102,7 +98,7 @@ Existing databases receive four additional tables automatically on startup. Exis
 | `server/lending.js` | Bookings, notifications, reviews and administrator routes |
 | `server/set-role.js` | Trusted local role maintenance |
 | `public/js/app.js` | Screens, forms and user interactions |
-| `public/js/i18n.js` | English and Russian interface text |
+| `public/js/i18n.js` | Language selection and interface text |
 | `public/js/lending-ui.js` | Booking, notification and admin screens |
 | `public/js/lending-messages.js` | English and Russian text for part two |
 | `public/js/api.js` | Browser requests to the server |
@@ -118,12 +114,12 @@ Existing databases receive four additional tables automatically on startup. Exis
 Clone this repository into your own folder. Create a branch for each piece of work and open a pull request when it is ready. Do not commit a local database, real passwords or personal photos.
 
 ```sh
-git clone https://github.com/Ayan2k6/BorrowBox_BIS_final.git
-cd BorrowBox_BIS_final
+git clone https://github.com/Ayan2k6/ortaq-sore.git
+cd ortaq-sore
 git switch -c feature/booking-requests
 ```
 
-Before pushing, run `npm test` and check the affected screens in English and Russian.
+Before pushing, run `npm test` and check the affected screens in Kazakh, English and Russian.
 
 ## Limits of this milestone
 
