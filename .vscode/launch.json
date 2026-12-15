@@ -4,7 +4,7 @@
     {
       "type": "node",
       "request": "launch",
-      "name": "Run BorrowBox",
+      "name": "Run Ortaq Söre",
       "program": "${workspaceFolder}/server.js",
       "skipFiles": ["<node_internals>/**"],
       "console": "integratedTerminal"
