@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -7,18 +8,20 @@ import { hashPassword, checkPassword, currentUser, publicUser, startSession, end
 import { HttpError, readJson, sendJson, text, positiveId, parsePhoto } from './http.js';
 import { lendingRoutes } from './lending.js';
 import { wishlistRoutes } from './wishlist.js';
+import { listingReviews, prepareCampusCatalog, reservedCampusName } from './listings.js';
 import { catalogDescription, catalogLabel, catalogTitle, languages } from '../public/js/catalog-translations.js';
 
 const publicRoot = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
-const columns = `i.*, u.name AS owner_name, c.slug AS category_slug,
+const columns = `i.*, CASE WHEN pbl.channel = 'campus' THEN 'KBTU' ELSE u.name END AS owner_name, c.slug AS category_slug,
+  COALESCE(pbl.channel, 'student') AS channel, COALESCE(pbl.status, 'approved') AS publication_status, COALESCE(pbl.reason, '') AS publication_reason,
   c.name_en AS category_en, c.name_ru AS category_ru,
   l.name_en AS location_en, l.name_ru AS location_ru,
   p.id AS photo_id, EXISTS(SELECT 1 FROM favorites f WHERE f.item_id = i.id AND f.user_id = ?) AS saved`;
 const joins = `FROM items i JOIN users u ON u.id = i.owner_id
   JOIN categories c ON c.id = i.category_id JOIN locations l ON l.id = i.location_id
-  LEFT JOIN item_photos p ON p.item_id = i.id`;
+  LEFT JOIN item_photos p ON p.item_id = i.id LEFT JOIN listing_publication pbl ON pbl.item_id = i.id`;
 const conditions = ['like_new', 'good', 'used'];
 
 function presentItem(row) {
@@ -63,22 +66,21 @@ function credentials(body) {
   return { email, password: body.password };
 }
 
-export async function createApp({ databasePath = ':memory:', databaseUrl, databaseAuthToken, fetchImpl, seed = true, demo = process.env.NODE_ENV !== 'production', production = false, donation = null } = {}) {
+export async function createApp({ databasePath = ':memory:', databaseUrl, databaseAuthToken, fetchImpl, seed = true, demo = process.env.NODE_ENV !== 'production', production = false, donation = null, campusAdministratorId } = {}) {
   if (production && !databaseUrl) throw new Error('Public hosting requires TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.');
   const db = await openDatabase(databasePath, { url: databaseUrl, authToken: databaseAuthToken, fetchImpl });
   if (seed) await seedDatabase(db, hashPassword, { demo });
   if (!demo) {
-    // Refuse an accidentally uploaded local demo database on the public service.
-    for (const email of ['ayan@borrowbox.test', 'insar@borrowbox.test', 'member@borrowbox.test']) {
-      const account = (await db.prepare('SELECT password_hash FROM users WHERE email = ?').get(email));
-      if (account && await checkPassword('BorrowBox24!', account.password_hash)) {
-        (await db.close());
-        throw new Error('Public mode requires a database without the known local demo passwords.');
-      }
+    const fixture = await db.prepare("SELECT id FROM users WHERE email IN ('ayan@borrowbox.test', 'insar@borrowbox.test', 'member@borrowbox.test')").get();
+    if (fixture) {
+      await db.close();
+      throw new Error('Public mode requires a database without local demo accounts.');
     }
   }
+  try { await prepareCampusCatalog(db, campusAdministratorId); }
+  catch (error) { await db.close(); throw error; }
   const attempts = new Map();
-  const dummyHash = await hashPassword('UnusedDummyPassword24!');
+  const dummyHash = await hashPassword(randomUUID());
   const getItem = async (id, userId = 0) => {
     const row = (await db.prepare(`SELECT ${columns} ${joins} WHERE i.id = ?`).get(userId, id));
     return row ? presentItem(row) : null;
@@ -117,6 +119,7 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'json_required');
       }
       const user = (await currentUser(db, req));
+      if (await listingReviews({ db, req, res, path, method, user, signedIn, getItem })) return;
       if (await lendingRoutes({ db, req, res, path, method, user, signedIn, itemInput, getItem })) return;
       if (await wishlistRoutes({ db, req, res, path, method, user, signedIn })) return;
 
@@ -134,6 +137,7 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         const body = await readJson(req);
         const { email, password } = credentials(body);
         const name = text(body.name, 2, 70);
+        if (reservedCampusName(name)) throw new HttpError(400, 'reserved_campus_name');
         const passwordHash = await hashPassword(password);
         let id;
         try { id = Number((await db.prepare('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)').run(name, email, passwordHash)).lastInsertRowid); }
@@ -160,7 +164,8 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
       if (path === '/api/me' && method === 'PATCH') {
         signedIn(user);
         const body = await readJson(req);
-        const name = text(body.name, 2, 70);
+        const name = user.role === 'admin' && reservedCampusName(user.name) ? user.name : text(body.name, 2, 70);
+        if (name !== user.name && reservedCampusName(name)) throw new HttpError(400, 'reserved_campus_name');
         const bio = text(body.bio ?? '', 0, 240);
         (await db.prepare('UPDATE users SET name = ?, bio = ? WHERE id = ?').run(name, bio, user.id));
         return sendJson(res, 200, { user: publicUser((await db.prepare('SELECT * FROM users WHERE id = ?').get(user.id))) });
@@ -178,6 +183,12 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         if (path !== '/api/items') signedIn(user);
         let where = path === '/api/my/items' ? 'i.owner_id = ?' : 'i.active = 1';
         const params = path === '/api/my/items' ? [user.id] : [];
+        const channel = url.searchParams.get('channel');
+        if (channel) {
+          if (!['campus', 'student'].includes(channel)) throw new HttpError(400, 'invalid_fields');
+          where += " AND COALESCE(pbl.channel, 'student') = ?";
+          params.push(channel);
+        }
         if (path === '/api/favorites') {
           where += ' AND EXISTS (SELECT 1 FROM favorites f WHERE f.item_id = i.id AND f.user_id = ?)';
           params.push(user.id);
@@ -212,8 +223,9 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         const input = (await itemInput(db, body));
         const photo = parsePhoto(body.imageData);
         const id = await db.transaction(async () => {
-          const id = Number((await db.prepare(`INSERT INTO items (owner_id, category_id, location_id, title, description, condition, max_days)
-            VALUES (?, ?, ?, ?, ?, ?, ?)`).run(user.id, input.category_id, input.location_id, input.title, input.description, input.condition, input.max_days)).lastInsertRowid);
+          const id = Number((await db.prepare(`INSERT INTO items (owner_id, category_id, location_id, title, description, condition, max_days, active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0)`).run(user.id, input.category_id, input.location_id, input.title, input.description, input.condition, input.max_days)).lastInsertRowid);
+          await db.prepare("INSERT INTO listing_publication (item_id, channel, status) VALUES (?, 'student', 'pending')").run(id);
           if (photo) (await db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(id, photo.mime, photo.bytes));
           return id;
         });
@@ -224,17 +236,24 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         const id = positiveId(itemRoute[1]);
         if (method === 'GET') {
           const item = (await getItem(id, user?.id));
-          if (!item || (!item.active && item.owner_id !== user?.id)) throw new HttpError(404, 'item_not_found');
+          if (!item || (!item.active && item.owner_id !== user?.id && user?.role !== 'admin')) throw new HttpError(404, 'item_not_found');
           return sendJson(res, 200, { item });
         }
         if (method === 'PATCH') {
-          const existing = (await ownedItem(db, id, user));
           const body = await readJson(req);
-          const input = (await itemInput(db, { ...existing, ...body, active: body.active }));
           const photo = body.imageData === undefined ? undefined : parsePhoto(body.imageData);
           await db.transaction(async () => {
+            const existing = await ownedItem(db, id, user);
+            const publication = await db.prepare('SELECT channel, status FROM listing_publication WHERE item_id = ?').get(id);
+            if (publication?.channel === 'campus') throw new HttpError(403, 'admin_required');
+            const input = await itemInput(db, { ...existing, ...body, active: body.active });
+            const changed = photo !== undefined || Object.keys(input).some(field => input[field] !== existing[field]);
+            const needsReview = changed || (publication?.status === 'rejected' && body.active === true);
+            if (!needsReview && publication?.status === 'pending' && body.active === true) throw new HttpError(409, 'listing_needs_review');
+            const active = needsReview ? 0 : body.active === undefined ? existing.active : Number(body.active);
+            if (needsReview) await db.prepare("INSERT INTO listing_publication (item_id, channel, status) VALUES (?, 'student', 'pending') ON CONFLICT(item_id) DO UPDATE SET status = 'pending', reason = '', revision = revision + 1").run(id);
             (await db.prepare(`UPDATE items SET title = ?, description = ?, category_id = ?, location_id = ?, condition = ?, max_days = ?,
-              active = ?, updated_at = datetime('now') WHERE id = ?`).run(input.title, input.description, input.category_id, input.location_id, input.condition, input.max_days, body.active === undefined ? existing.active : Number(body.active), id));
+              active = ?, updated_at = datetime('now') WHERE id = ?`).run(input.title, input.description, input.category_id, input.location_id, input.condition, input.max_days, active, id));
             if (photo !== undefined) {
               (await db.prepare('DELETE FROM item_photos WHERE item_id = ?').run(id));
               if (photo) (await db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(id, photo.mime, photo.bytes));
