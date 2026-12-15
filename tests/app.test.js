@@ -4,8 +4,26 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server/app.js';
+import { prepareCampusCatalog } from '../server/listings.js';
+import { randomUUID } from 'node:crypto';
 import { runtimeConfig } from '../server/config.js';
 import { catalogDescription, catalogTitle } from '../public/js/catalog-translations.js';
+
+async function queueAdmin(app) {
+  const admin = app.client();
+  const registered = await admin('/api/auth/register', 'POST', {
+    name: 'Campus moderator', email: randomUUID() + '@example.test', password: randomUUID(),
+  });
+  await app.db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(registered.data.user.id);
+  return admin;
+}
+
+async function decide(admin, id, status = 'approved', reason = '') {
+  const { data: { requests } } = await admin('/api/admin/listing-requests');
+  const entry = requests.find(request => request.id === id);
+  assert.ok(entry, 'pending listing is in the moderation queue');
+  return admin('/api/admin/listing-requests/' + id, 'PATCH', { status, reason, revision: entry.revision });
+}
 
 async function start(t, databasePath = ':memory:', options = {}) {
   const { server, db } = await createApp({ ...options, databasePath });
@@ -93,8 +111,11 @@ test('registration hashes passwords, starts a session and ignores role escalatio
 test('login rejects incorrect credentials and logout invalidates the session', async t => {
   const app = await start(t);
   const request = app.client();
-  assert.equal((await request('/api/auth/login', 'POST', { email: 'ayan@borrowbox.test', password: 'WrongPassword!' })).status, 401);
-  assert.equal((await request('/api/auth/login', 'POST', { email: 'ayan@borrowbox.test', password: 'BorrowBox24!' })).status, 200);
+  const registered = await request('/api/auth/register', 'POST', newUser);
+  assert.equal(registered.status, 201);
+  await request('/api/auth/logout', 'POST', {});
+  assert.equal((await request('/api/auth/login', 'POST', { email: newUser.email, password: randomUUID() })).status, 401);
+  assert.equal((await request('/api/auth/login', 'POST', newUser)).status, 200);
   const sessions = (await app.db.prepare('SELECT token_hash FROM sessions').all());
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0].token_hash.length, 64);
@@ -113,7 +134,7 @@ test('anonymous users cannot publish; members cannot edit another owner’s item
   assert.equal((await request('/api/items/1')).data.item.title, 'Scientific calculator');
 });
 
-test('an owner can publish with a photo, edit, pause and restore the listing', async t => {
+test('a student listing and its edits require approval, and approved listings can be paused and restored', async t => {
   const app = await start(t);
   const owner = app.client();
   const visitor = app.client();
@@ -121,6 +142,14 @@ test('an owner can publish with a photo, edit, pause and restore the listing', a
   const created = await owner('/api/items', 'POST', { ...newItem, imageData: png });
   assert.equal(created.status, 201);
   const item = created.data.item;
+  assert.equal(item.publication_status, 'pending');
+  assert.equal((await visitor(item.photo_url)).status, 404);
+  assert.equal((await owner('/api/admin/listing-requests')).status, 403);
+  assert.equal((await owner('/api/admin/items', 'POST', newItem)).status, 403);
+  assert.equal((await owner('/api/items/' + item.id, 'PATCH', { active: true })).status, 409);
+  const admin = await queueAdmin(app);
+  const { data: { requests: [pending] } } = await admin('/api/admin/listing-requests');
+  assert.equal((await decide(admin, item.id)).status, 200);
   const image = await visitor(item.photo_url);
   assert.equal(image.status, 200);
   assert.equal(image.headers.get('content-type'), 'image/png');
@@ -132,6 +161,12 @@ test('an owner can publish with a photo, edit, pause and restore the listing', a
   assert.equal((await visitor(item.photo_url)).status, 404);
   assert.equal((await owner(item.photo_url)).status, 200);
   assert.equal((await owner('/api/my/items')).data.items[0].title, 'Tripod with carry bag');
+  assert.equal((await admin('/api/admin/listing-requests/' + item.id, 'PATCH', { status: 'approved', revision: pending.revision })).status, 409);
+  assert.equal((await decide(admin, item.id, 'rejected', 'Include the carry bag in the photograph.')).status, 200);
+  assert.equal((await owner('/api/my/items')).data.items[0].publication_status, 'rejected');
+  assert.equal((await owner(`/api/items/${item.id}`, 'PATCH', { title: 'Tripod with bag and strap' })).status, 200);
+  assert.equal((await decide(admin, item.id)).status, 200);
+  assert.equal((await owner(`/api/items/${item.id}`, 'PATCH', { active: false })).status, 200);
   assert.equal((await owner(`/api/items/${item.id}`, 'PATCH', { active: true })).status, 200);
   assert.equal((await visitor(`/api/items/${item.id}`)).status, 200);
 });
@@ -200,7 +235,9 @@ test('pagination is stable and search text cannot change the SQL query', async t
   const request = app.client();
   await request('/api/auth/register', 'POST', newUser);
   const payload = { ...newItem, title: '<img src=x onerror=alert(1)>' };
-  assert.equal((await request('/api/items', 'POST', payload)).status, 201);
+  const created = await request('/api/items', 'POST', payload);
+  assert.equal(created.status, 201);
+  assert.equal((await decide(await queueAdmin(app), created.data.item.id)).status, 200);
   const first = await request('/api/items');
   const second = await request('/api/items?page=2');
   assert.equal(first.data.total, 9);
@@ -219,6 +256,7 @@ test('items, photos and sessions survive a server restart without duplicate demo
   const registered = await request('/api/auth/register', 'POST', newUser);
   const cookie = registered.headers.get('set-cookie').split(';')[0];
   const result = await request('/api/items', 'POST', { ...newItem, imageData: png });
+  await decide(await queueAdmin(first), result.data.item.id);
   await first.close();
   const second = await start(t, filename);
   const reopened = second.client();
@@ -317,4 +355,24 @@ test('catalog translations include demo listings in search without rewriting the
   const changed = { title, description: 'Владелец уточнил состояние камеры.' };
   assert.equal(catalogDescription(changed, 'en'), changed.description);
   assert.equal(catalogTitle('Складной велосипед участника', 'en'), 'Складной велосипед участника');
+});
+
+test('campus stock has its own catalog, and safe migration keeps original equipment records', async t => {
+  const app = await start(t);
+  await app.db.prepare("UPDATE users SET name = 'KBTU' WHERE id = 1").run();
+  await app.db.prepare("UPDATE items SET title = 'Пример · Калькулятор Casio fx-991EX' WHERE id = 1").run();
+  await app.db.prepare("UPDATE items SET title = 'Пример · Сумка', owner_id = 1 WHERE id = 2").run();
+  const admin = await queueAdmin(app);
+  const id = (await admin('/api/me')).data.user.id;
+  await prepareCampusCatalog(app.db, id);
+  await prepareCampusCatalog(app.db, id);
+  const visitor = app.client();
+  const campus = (await visitor('/api/items?channel=campus')).data.items;
+  assert.deepEqual(campus.map(item => [item.id, item.owner_id, item.owner_name]), [[1, id, 'KBTU']]);
+  assert.equal((await visitor('/api/items?channel=student')).data.total, 6);
+  assert.equal((await admin('/api/admin/items/2')).data.item.active, false);
+  const fresh = await admin('/api/admin/items', 'POST', newItem);
+  assert.equal(fresh.data.item.channel, 'campus');
+  assert.equal(fresh.data.item.active, true);
+  assert.equal((await visitor('/api/auth/register', 'POST', { ...newUser, name: 'KBTU' })).data.error, 'reserved_campus_name');
 });
