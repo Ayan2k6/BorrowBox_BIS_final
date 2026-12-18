@@ -153,3 +153,8 @@ CREATE TABLE IF NOT EXISTS campus_visits (
   start_time TEXT NOT NULL,
   end_time TEXT NOT NULL CHECK (end_time > start_time)
 );
+
+-- Consumable supplies retain their own format without changing existing stock constraints.
+CREATE TABLE IF NOT EXISTS campus_giveaways (
+  item_id INTEGER PRIMARY KEY REFERENCES campus_stock(item_id) ON DELETE CASCADE
+);

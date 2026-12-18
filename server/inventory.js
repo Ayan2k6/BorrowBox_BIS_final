@@ -50,18 +50,29 @@ export async function initializeCampusStock(db) {
   }
 }
 
+export const stockFormat = alias => `CASE WHEN EXISTS (SELECT 1 FROM campus_giveaways g WHERE g.item_id = ${alias}.item_id) THEN 'giveaway' ELSE COALESCE(${alias}.format, 'loan') END`;
+
+export async function readStock(db, id) {
+  return await db.prepare(`SELECT s.item_id, s.quantity, ${stockFormat('s')} AS format, s.room, s.condition FROM campus_stock s WHERE s.item_id = ?`).get(id);
+}
+
 export async function stockInput(db, id, body, condition) {
-  const existing = id ? await db.prepare('SELECT * FROM campus_stock WHERE item_id = ?').get(id) : null;
+  const existing = id ? await readStock(db, id) : null;
   const quantity = body.quantity ?? existing?.quantity ?? 1;
   const format = body.format ?? existing?.format ?? 'loan';
   const room = text(body.room ?? existing?.room ?? '', 0, 120);
   const state = body.condition ?? existing?.condition ?? condition;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 500 ||
-    !['loan', 'on_site'].includes(format) || !['new', 'like_new', 'good', 'used'].includes(state)) {
+    !['loan', 'on_site', 'giveaway'].includes(format) || !['new', 'like_new', 'good', 'used'].includes(state)) {
     throw new HttpError(400, 'invalid_stock');
   }
   if (format === 'on_site' && !room && (!existing || existing.format !== 'on_site')) {
     throw new HttpError(400, 'room_required');
+  }
+  // A giveaway's completed allocations are permanent; never reclassify its history as a loan.
+  if (existing && format !== existing.format && (format === 'giveaway' || existing.format === 'giveaway') &&
+    await db.prepare('SELECT 1 FROM bookings WHERE item_id = ? LIMIT 1').get(id)) {
+    throw new HttpError(409, 'stock_history');
   }
   if (existing && format !== existing.format && await db.prepare(`SELECT 1 FROM bookings
       WHERE item_id = ? AND status IN ('pending', 'approved', 'borrowed') LIMIT 1`).get(id)) {
@@ -69,17 +80,19 @@ export async function stockInput(db, id, body, condition) {
   }
   if (existing && quantity < existing.quantity && await db.prepare(`SELECT 1 FROM campus_allocations a
       JOIN bookings b ON b.id = a.booking_id WHERE b.item_id = ? AND a.unit_number > ?
-        AND b.status IN ('approved', 'borrowed') LIMIT 1`).get(id, quantity)) {
+        AND (b.status IN ('approved', 'borrowed') OR (? = 1 AND b.status = 'returned')) LIMIT 1`).get(id, quantity, existing.format === 'giveaway' ? 1 : 0)) {
     throw new HttpError(409, 'stock_in_use');
   }
-  return { quantity, format, room: format === 'on_site' ? room : '', condition: state };
+  return { quantity, format, room: format !== 'loan' ? room : '', condition: state };
 }
 
 export async function saveStock(db, id, stock) {
   await db.prepare(`INSERT INTO campus_stock (item_id, quantity, format, room, condition) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(item_id) DO UPDATE SET quantity = excluded.quantity, format = excluded.format,
       room = excluded.room, condition = excluded.condition`)
-    .run(id, stock.quantity, stock.format, stock.room, stock.condition);
+    .run(id, stock.quantity, stock.format === 'giveaway' ? 'loan' : stock.format, stock.room, stock.condition);
+  if (stock.format === 'giveaway') await db.prepare('INSERT OR IGNORE INTO campus_giveaways (item_id) VALUES (?)').run(id);
+  else await db.prepare('DELETE FROM campus_giveaways WHERE item_id = ?').run(id);
 }
 
 export function visitInput(stock, body) {
@@ -95,7 +108,15 @@ export function visitInput(stock, body) {
 
 // Return one physical copy that stays free for the entire requested interval.
 // Pending requests don't consume stock; approval runs in a write transaction.
-export async function availableUnit(db, itemId, quantity, start, end, visit, exclude = 0) {
+export async function availableUnit(db, itemId, quantity, start, end, visit, exclude = 0, giveaway = false) {
+  if (giveaway) {
+    const occupied = await db.prepare(`SELECT DISTINCT a.unit_number FROM campus_allocations a
+      JOIN bookings b ON b.id = a.booking_id WHERE b.item_id = ? AND b.id != ?
+      AND b.status IN ('approved','borrowed','returned')`).all(itemId, exclude);
+    const used = new Set(occupied.map(row => row.unit_number));
+    for (let unit = 1; unit <= quantity; unit++) if (!used.has(unit)) return unit;
+    throw new HttpError(409, 'giveaway_empty');
+  }
   const now = campusNow();
   const occupied = await db.prepare(`SELECT DISTINCT a.unit_number FROM campus_allocations a
     JOIN bookings b ON b.id = a.booking_id LEFT JOIN campus_visits v ON v.booking_id = b.id
@@ -122,14 +143,16 @@ export async function checkUnitAtPickup(db, row) {
 }
 
 // A copy is available now when it isn't reserved for the current day/slot or still checked out.
-export const stockColumns = `COALESCE(cs.quantity, 1) AS quantity, COALESCE(cs.format, 'loan') AS format,
+export const stockColumns = `COALESCE(cs.quantity, 1) AS quantity, ${stockFormat('cs')} AS format,
   COALESCE(cs.room, '') AS room, cs.condition AS stock_condition,
   CASE WHEN cs.item_id IS NULL THEN NULL ELSE MAX(0, cs.quantity - (
     SELECT count(DISTINCT a.unit_number) FROM campus_allocations a JOIN bookings b ON b.id = a.booking_id
       LEFT JOIN campus_visits v ON v.booking_id = b.id
       WHERE b.item_id = i.id AND a.unit_number <= cs.quantity
-        AND (b.status = 'borrowed' OR (b.status = 'approved'
-          AND b.start_date <= date('now','+5 hours') AND b.end_date >= date('now','+5 hours')
-          AND (v.booking_id IS NULL OR (v.start_time <= strftime('%H:%M','now','+5 hours')
-            AND v.end_time > strftime('%H:%M','now','+5 hours')))))
+        AND ((EXISTS (SELECT 1 FROM campus_giveaways g WHERE g.item_id = cs.item_id) AND b.status IN ('approved','borrowed','returned'))
+          OR (NOT EXISTS (SELECT 1 FROM campus_giveaways g WHERE g.item_id = cs.item_id) AND
+            (b.status = 'borrowed' OR (b.status = 'approved'
+              AND b.start_date <= date('now','+5 hours') AND b.end_date >= date('now','+5 hours')
+              AND (v.booking_id IS NULL OR (v.start_time <= strftime('%H:%M','now','+5 hours')
+                AND v.end_time > strftime('%H:%M','now','+5 hours')))))))
   )) END AS available_now`;

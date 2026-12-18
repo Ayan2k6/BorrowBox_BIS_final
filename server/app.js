@@ -9,7 +9,7 @@ import { HttpError, readJson, sendJson, text, positiveId, parsePhoto } from './h
 import { lendingRoutes } from './lending.js';
 import { wishlistRoutes } from './wishlist.js';
 import { listingReviews, prepareCampusCatalog, reservedCampusName } from './listings.js';
-import { stockColumns } from './inventory.js';
+import { stockColumns, stockFormat } from './inventory.js';
 import { translateDraft, translationInput } from './translations.js';
 import { catalogDescription, catalogLabel, catalogTitle, languages } from '../public/js/catalog-translations.js';
 
@@ -220,8 +220,8 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         }
         const format = url.searchParams.get('format');
         if (format) {
-          if (!['loan', 'on_site'].includes(format)) throw new HttpError(400, 'invalid_fields');
-          where += " AND COALESCE(cs.format, 'loan') = ?"; params.push(format);
+          if (!['loan', 'on_site', 'giveaway'].includes(format)) throw new HttpError(400, 'invalid_fields');
+          where += ` AND ${stockFormat('cs')} = ?`; params.push(format);
         }
         if (url.searchParams.get('condition')) {
           if (!['new', ...conditions].includes(url.searchParams.get('condition'))) throw new HttpError(400, 'invalid_fields');

@@ -1,11 +1,11 @@
 import { HttpError, positiveId, readJson, sendJson, text, parsePhoto } from './http.js';
-import { availableUnit, assignUnit, campusNow, checkUnitAtPickup, saveStock, stockColumns, stockInput, visitInput } from './inventory.js';
+import { availableUnit, assignUnit, campusNow, checkUnitAtPickup, saveStock, stockColumns, stockFormat, stockInput, readStock, visitInput } from './inventory.js';
 
 export const today = () => new Date().toISOString().slice(0, 10);
 const joinedBooking = `SELECT b.*, i.title AS item_title, i.translations_json AS item_translations_json, i.owner_id, u.name AS borrower_name,
   CASE WHEN cs.item_id IS NULL THEN o.name ELSE 'KBTU' END AS owner_name,
   CASE WHEN cs.item_id IS NULL THEN 'student' ELSE 'campus' END AS channel,
-  a.unit_number, v.start_time, v.end_time, cs.room, l.name_ru AS location_ru, l.name_en AS location_en,
+  a.unit_number, v.start_time, v.end_time, cs.room, ${stockFormat('cs')} AS format, l.name_ru AS location_ru, l.name_en AS location_en,
   EXISTS(SELECT 1 FROM reviews r WHERE r.booking_id = b.id) AS reviewed
   FROM bookings b JOIN items i ON i.id = b.item_id
   JOIN users u ON u.id = b.borrower_id JOIN users o ON o.id = i.owner_id JOIN locations l ON l.id = i.location_id
@@ -66,14 +66,20 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
     const id = (await transaction(db, async () => {
       const item = (await db.prepare('SELECT * FROM items WHERE id = ? AND active = 1').get(itemId));
       if (!item) throw new HttpError(404, 'item_not_found');
-      const stock = await db.prepare('SELECT * FROM campus_stock WHERE item_id = ?').get(item.id);
+      const stock = await readStock(db, item.id);
       if (stock ? user.role === 'admin' : item.owner_id === user.id) throw new HttpError(400, 'own_item_booking');
-      dates(body.start_date, body.end_date, stock?.format === 'on_site' ? 1 : item.max_days, stock ? campusNow().date : today());
+      const giveaway = stock?.format === 'giveaway';
+      const start = giveaway ? campusNow().date : body.start_date;
+      const end = giveaway ? start : body.end_date;
+      if (giveaway && await db.prepare("SELECT 1 FROM bookings WHERE item_id = ? AND borrower_id = ? AND status IN ('pending','approved') LIMIT 1").get(item.id, user.id)) {
+        throw new HttpError(409, 'giveaway_pending');
+      }
+      if (!giveaway) dates(start, end, stock?.format === 'on_site' ? 1 : item.max_days, stock ? campusNow().date : today());
       const visit = visitInput(stock, body);
-      if (stock) await availableUnit(db, item.id, stock.quantity, body.start_date, body.end_date, visit);
-      else await available(db, item.id, body.start_date, body.end_date);
+      if (stock) await availableUnit(db, item.id, stock.quantity, start, end, visit, 0, giveaway);
+      else await available(db, item.id, start, end);
       const id = Number((await db.prepare(`INSERT INTO bookings (item_id, borrower_id, start_date, end_date, message)
-        VALUES (?, ?, ?, ?, ?)`).run(item.id, user.id, body.start_date, body.end_date, message)).lastInsertRowid);
+        VALUES (?, ?, ?, ?, ?)`).run(item.id, user.id, start, end, message)).lastInsertRowid);
       if (visit) await db.prepare('INSERT INTO campus_visits (booking_id, start_time, end_time) VALUES (?, ?, ?)').run(id, visit.start_time, visit.end_time);
       await record(db, { id, owner_id: item.owner_id, borrower_id: user.id, channel: stock ? 'campus' : 'student' }, user, null, 'pending');
       return id;
@@ -92,25 +98,33 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
         review: (await db.prepare('SELECT id, rating, comment, created_at FROM reviews WHERE booking_id = ?').get(id)) || null });
       return true;
     }
-    const { status } = await readJson(req);
+    const { status: requestedStatus } = await readJson(req);
     (await transaction(db, async () => {
       const row = (await booking(id));
       const owner = manages(user, row);
-      const transitions = { pending: ['approved', 'rejected', 'cancelled'], approved: ['borrowed', 'cancelled'], borrowed: ['returned'] };
-      if (!transitions[row.status]?.includes(status)) throw new HttpError(409, 'invalid_transition');
+      const giveaway = row.format === 'giveaway';
+      // Use the existing terminal storage status for collected supplies, without a checkout or return.
+      const status = giveaway && requestedStatus === 'collected' ? 'returned' : requestedStatus;
+      const transitions = giveaway
+        ? { pending: ['approved', 'rejected', 'cancelled'], approved: ['returned', 'cancelled'] }
+        : { pending: ['approved', 'rejected', 'cancelled'], approved: ['borrowed', 'cancelled'], borrowed: ['returned'] };
+      if (!transitions[row.status]?.includes(status) || (giveaway && status === 'returned' && requestedStatus !== 'collected')) {
+        throw new HttpError(409, 'invalid_transition');
+      }
       if (status !== 'cancelled' && !owner) throw new HttpError(403, 'owner_required');
       if (status === 'cancelled' && row.status === 'pending' && owner) throw new HttpError(403, 'borrower_required');
       if (status === 'approved') {
         const item = (await db.prepare('SELECT * FROM items WHERE id = ?').get(row.item_id));
         if (!item.active) throw new HttpError(409, 'item_inactive');
-        const stock = await db.prepare('SELECT * FROM campus_stock WHERE item_id = ?').get(row.item_id);
-        dates(row.start_date, row.end_date, stock?.format === 'on_site' ? 1 : item.max_days, stock ? campusNow().date : today());
+        const stock = await readStock(db, row.item_id);
+        if (!giveaway) dates(row.start_date, row.end_date, stock?.format === 'on_site' ? 1 : item.max_days, stock ? campusNow().date : today());
         if (stock) {
           const visit = visitInput(stock, row);
-          const unit = await availableUnit(db, row.item_id, stock.quantity, row.start_date, row.end_date, visit, id);
+          const unit = await availableUnit(db, row.item_id, stock.quantity, row.start_date, row.end_date, visit, id, giveaway);
           await assignUnit(db, id, unit);
         } else await available(db, row.item_id, row.start_date, row.end_date, id);
       }
+      if (giveaway && status === 'returned' && !row.unit_number) throw new HttpError(409, 'stock_in_use');
       if (status === 'borrowed') {
         const now = row.channel === 'campus' ? campusNow() : { date: today() };
         if (now.date < row.start_date || now.date > row.end_date ||
@@ -133,7 +147,7 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
     (await transaction(db, async () => {
       const row = (await booking(positiveId(reviewRoute[1])));
       if (user.id !== row.borrower_id) throw new HttpError(403, 'borrower_required');
-      if (row.status !== 'returned') throw new HttpError(409, 'return_required');
+      if (row.status !== 'returned' || row.format === 'giveaway') throw new HttpError(409, 'return_required');
       if (row.reviewed) throw new HttpError(409, 'already_reviewed');
       (await db.prepare('INSERT INTO reviews (booking_id, author_id, rating, comment) VALUES (?, ?, ?, ?)')
         .run(row.id, user.id, body.rating, comment));
@@ -148,7 +162,7 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
     const item = (await db.prepare('SELECT * FROM items WHERE id = ?').get(positiveId(publicRoute[1])));
     if (!item || (!item.active && item.owner_id !== user?.id && user?.role !== 'admin')) throw new HttpError(404, 'item_not_found');
     if (publicRoute[2] === 'availability') sendJson(res, 200, {
-      periods: await db.prepare(`SELECT b.start_date, b.end_date, v.start_time, v.end_time
+      periods: (await readStock(db, item.id))?.format === 'giveaway' ? [] : await db.prepare(`SELECT b.start_date, b.end_date, v.start_time, v.end_time
         FROM bookings b LEFT JOIN campus_visits v ON v.booking_id = b.id
         WHERE b.item_id = ? AND b.status IN ('approved', 'borrowed') ORDER BY b.start_date, v.start_time`).all(item.id),
     });
@@ -160,8 +174,8 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
   if (path === '/api/notifications' && method === 'GET') {
     signedIn(user);
     sendJson(res, 200, {
-      notifications: (await db.prepare(`SELECT n.*, i.title AS item_title, i.translations_json AS item_translations_json FROM notifications n
-        JOIN bookings b ON b.id = n.booking_id JOIN items i ON i.id = b.item_id
+      notifications: (await db.prepare(`SELECT n.*, i.title AS item_title, i.translations_json AS item_translations_json, ${stockFormat('cs')} AS format FROM notifications n
+        JOIN bookings b ON b.id = n.booking_id JOIN items i ON i.id = b.item_id LEFT JOIN campus_stock cs ON cs.item_id = i.id
         WHERE n.recipient_id = ? ORDER BY n.id DESC LIMIT 200`).all(user.id)),
       unread: (await db.prepare('SELECT count(*) AS count FROM notifications WHERE recipient_id = ? AND is_read = 0').get(user.id)).count,
     }); return true;
@@ -208,7 +222,7 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
         const stock = campus ? await stockInput(db, id, body, requestedCondition) : null;
         const input = await itemInput(db, { ...existing, ...body,
           condition: (stock?.condition ?? requestedCondition) === 'new' ? 'like_new' : stock?.condition ?? requestedCondition,
-          max_days: stock?.format === 'on_site' ? 1 : body.max_days ?? existing?.max_days,
+          max_days: stock && stock.format !== 'loan' ? 1 : body.max_days ?? existing?.max_days,
           active: body.active }, existing);
         if (!campus && requestedCondition === 'new') throw new HttpError(400, 'invalid_fields');
         if (!(await db.prepare('SELECT id FROM users WHERE id = ?').get(ownerId))) throw new HttpError(400, 'invalid_fields');
