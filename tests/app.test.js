@@ -8,6 +8,7 @@ import { prepareCampusCatalog } from '../server/listings.js';
 import { randomUUID } from 'node:crypto';
 import { runtimeConfig } from '../server/config.js';
 import { catalogDescription, catalogTitle } from '../public/js/catalog-translations.js';
+import { chunks, dombra, translateDraft } from '../server/translations.js';
 
 async function queueAdmin(app) {
   const admin = app.client();
@@ -375,4 +376,122 @@ test('campus stock has its own catalog, and safe migration keeps original equipm
   assert.equal(fresh.data.item.channel, 'campus');
   assert.equal(fresh.data.item.active, true);
   assert.equal((await visitor('/api/auth/register', 'POST', { ...newUser, name: 'KBTU' })).data.error, 'reserved_campus_name');
+});
+
+test('campus administrator can change login email without changing identity or losing records', async t => {
+  const app = await start(t);
+  const account = app.client();
+  const email = randomUUID() + '@example.test';
+  const target = randomUUID() + '@example.test';
+  const password = randomUUID();
+  const registered = await account('/api/auth/register', 'POST', { name: 'Campus manager', email, password });
+  const id = registered.data.user.id;
+  assert.equal(registered.status, 201);
+  await app.db.prepare("UPDATE items SET owner_id = ? WHERE id = 1").run(id);
+  await prepareCampusCatalog(app.db, id, target, email);
+  await prepareCampusCatalog(app.db, id, target, email);
+  const me = await account('/api/me');
+  assert.equal(me.data.user.id, id);
+  assert.equal(me.data.user.name, 'KBTU');
+  assert.equal(me.data.user.role, 'admin');
+  assert.equal(me.data.user.email, target);
+  assert.equal((await app.db.prepare('SELECT owner_id FROM items WHERE id = 1').get()).owner_id, id);
+  assert.equal((await app.client()('/api/auth/login', 'POST', { email, password })).status, 401);
+  assert.equal((await app.client()('/api/auth/login', 'POST', { email: target, password })).status, 200);
+});
+
+test('stored translations cover public search and survive administrative stock changes', async t => {
+  const app = await start(t);
+  const admin = await queueAdmin(app);
+  const translations = { source: 'ru', en: { title: 'Graphing calculator', description: 'Calculator for engineering classes.' }, kk: { title: 'Графикалық калькулятор', description: 'Инженерлік пәндерге арналған калькулятор.' } };
+  const created = await admin('/api/admin/items', 'POST', { ...newItem, title: 'Графический калькулятор', description: 'Калькулятор для инженерных дисциплин.', translations });
+  assert.equal(created.status, 201);
+  const item = created.data.item;
+  assert.equal(catalogTitle(item, 'en'), translations.en.title);
+  assert.equal(catalogDescription(item, 'kk'), translations.kk.description);
+  const query = await app.client()('/api/items?channel=campus&q=' + encodeURIComponent(translations.kk.title));
+  assert.equal(query.data.total, 1);
+  await admin('/api/admin/items/' + item.id, 'PATCH', { quantity: 4 });
+  const changed = (await admin('/api/admin/items/' + item.id)).data.item;
+  assert.deepEqual(JSON.parse(changed.translations_json), translations);
+  assert.equal((await admin('/api/admin/items/' + item.id, 'PATCH', { title: 'Новый калькулятор' })).status, 200);
+  assert.equal((await admin('/api/admin/items/' + item.id)).data.item.translations_json, '{}');
+});
+
+test('translated student listings retain moderation and translated edits re-enter moderation', async t => {
+  const app = await start(t);
+  const student = app.client();
+  const admin = await queueAdmin(app);
+  await student('/api/auth/register', 'POST', newUser);
+  const translations = { source: 'en', kk: { title: 'Штатив', description: 'Камераға арналған жиналмалы штатив.' }, ru: { title: 'Штатив', description: 'Складной штатив для камеры.' } };
+  const created = await student('/api/items', 'POST', { ...newItem, translations });
+  assert.equal(created.status, 201);
+  const id = created.data.item.id;
+  const queued = (await admin('/api/admin/listing-requests')).data.requests.find(row => row.id === id);
+  assert.equal(catalogTitle(queued, 'kk'), 'Штатив');
+  assert.equal((await decide(admin, id)).status, 200);
+  const edit = await student('/api/items/' + id, 'PATCH', { translations: { ...translations, kk: { ...translations.kk, title: 'Камера штативі' } } });
+  assert.equal(edit.status, 200);
+  assert.equal(edit.data.item.publication_status, 'pending');
+  assert.equal((await student('/api/items/' + id, 'PATCH', { translations: { source: 'xx' } })).status, 400);
+});
+
+test('translation provider receives only missing text, enforces byte cap and degrades safely', async t => {
+  const calls = [];
+  const fetchImpl = async url => {
+    calls.push(new URL(url));
+    return { ok: true, json: async () => ({ responseStatus: 200, responseData: { translatedText: 'Translated text' } }) };
+  };
+  const draft = { title: 'Калькулятор', description: 'Калькулятор для учебных занятий. '.repeat(20), translations: { source: 'ru', en: { title: 'Calculator', description: 'Calculator for classes.' } } };
+  const output = await translateDraft(draft, { fetchImpl });
+  assert.equal(output.en.title, 'Calculator');
+  assert.equal(output.kk.title, 'Translated text');
+  assert.ok(calls.length > 2);
+  assert.ok(calls.every(url => url.searchParams.get('langpair') === 'ru|kk' && Buffer.byteLength(url.searchParams.get('q')) <= 475));
+  assert.ok(chunks('Ә'.repeat(900)).every(value => Buffer.byteLength(value) <= 475));
+  await assert.rejects(translateDraft(draft, { fetchImpl: async () => { throw Error('network'); } }), { message: 'translation_failed' });
+  const app = await start(t);
+  assert.equal((await app.client()('/api/translate-item', 'POST', { ...draft, consent: true })).status, 401);
+  const admin = await queueAdmin(app);
+  assert.equal((await admin('/api/translate-item', 'POST', draft)).status, 400);
+});
+
+test('proofread dombra migration preserves the original and inventory across a restart', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'ortaq-translations-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filename = join(directory, 'test.sqlite');
+  const first = await start(t, filename);
+  const admin = await queueAdmin(first);
+  const created = await admin('/api/admin/items', 'POST', { ...newItem, title: dombra.title, description: dombra.description, quantity: 10 });
+  assert.equal(created.status, 201);
+  await first.close();
+  const second = await start(t, filename);
+  const item = (await second.client()('/api/items/' + created.data.item.id)).data.item;
+  assert.equal(item.title, dombra.title);
+  assert.equal(item.quantity, 10);
+  assert.equal(catalogTitle(item, 'en'), 'Dombra');
+  assert.match(catalogDescription(item, 'kk'), /Қазақтың дәстүрлі екі ішекті/);
+  await second.close();
+});
+
+test('Gemini uses structured output for missing translations and preserves edited translations', async () => {
+  const draft = { title: 'Микрофон', description: 'Микрофон для записи презентаций.', translations: { source: 'ru', en: { title: 'Microphone' } } };
+  const data = { kk: { title: 'Микрофон', description: 'Таныстырылымдарды жазуға арналған микрофон.' }, en: { description: 'A microphone for recording presentations.' } };
+  let calls = 0;
+  const fetchImpl = async (url, init) => {
+    calls++;
+    assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
+    assert.equal(init.headers['x-goog-api-key'], 'mock-key-only');
+    assert.equal(new URL(url).search, '');
+    const request = JSON.parse(init.body);
+    assert.equal(request.generationConfig.responseMimeType, 'application/json');
+    assert.deepEqual(request.generationConfig.responseJsonSchema.properties.en.required, ['description']);
+    return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(data) }] } }] }) };
+  };
+  const result = await translateDraft(draft, { geminiKey: 'mock-key-only', fetchImpl });
+  assert.equal(calls, 1);
+  assert.equal(result.en.title, 'Microphone');
+  assert.equal(result.en.description, data.en.description);
+  assert.equal(result.kk.description, data.kk.description);
+  await assert.rejects(translateDraft(draft, { geminiKey: 'mock-key-only', fetchImpl: async () => ({ ok: false, status: 429 }) }), { message: 'translation_limit' });
 });

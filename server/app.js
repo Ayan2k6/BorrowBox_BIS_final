@@ -9,6 +9,8 @@ import { HttpError, readJson, sendJson, text, positiveId, parsePhoto } from './h
 import { lendingRoutes } from './lending.js';
 import { wishlistRoutes } from './wishlist.js';
 import { listingReviews, prepareCampusCatalog, reservedCampusName } from './listings.js';
+import { stockColumns, stockFormat } from './inventory.js';
+import { translateDraft, translationInput } from './translations.js';
 import { catalogDescription, catalogLabel, catalogTitle, languages } from '../public/js/catalog-translations.js';
 
 const publicRoot = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
@@ -17,15 +19,16 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 const columns = `i.*, CASE WHEN pbl.channel = 'campus' THEN 'KBTU' ELSE u.name END AS owner_name, c.slug AS category_slug,
   COALESCE(pbl.channel, 'student') AS channel, COALESCE(pbl.status, 'approved') AS publication_status, COALESCE(pbl.reason, '') AS publication_reason,
   c.name_en AS category_en, c.name_ru AS category_ru,
-  l.name_en AS location_en, l.name_ru AS location_ru,
+  l.name_en AS location_en, l.name_ru AS location_ru, ${stockColumns},
   p.id AS photo_id, EXISTS(SELECT 1 FROM favorites f WHERE f.item_id = i.id AND f.user_id = ?) AS saved`;
 const joins = `FROM items i JOIN users u ON u.id = i.owner_id
   JOIN categories c ON c.id = i.category_id JOIN locations l ON l.id = i.location_id
-  LEFT JOIN item_photos p ON p.item_id = i.id LEFT JOIN listing_publication pbl ON pbl.item_id = i.id`;
+  LEFT JOIN item_photos p ON p.item_id = i.id LEFT JOIN listing_publication pbl ON pbl.item_id = i.id
+  LEFT JOIN campus_stock cs ON cs.item_id = i.id`;
 const conditions = ['like_new', 'good', 'used'];
 
 function presentItem(row) {
-  return { ...row, active: Boolean(row.active), saved: Boolean(row.saved),
+  return { ...row, condition: row.stock_condition ?? row.condition, active: Boolean(row.active), saved: Boolean(row.saved),
     photo_url: row.photo_id ? `/media/${row.photo_id}` : null };
 }
 
@@ -42,7 +45,7 @@ async function ownedItem(db, id, user) {
   return item;
 }
 
-async function itemInput(db, body) {
+async function itemInput(db, body, existing = null) {
   const result = {
     title: text(body.title, 3, 90), description: text(body.description, 15, 1500),
     category_id: positiveId(body.category_id), location_id: positiveId(body.location_id),
@@ -54,6 +57,7 @@ async function itemInput(db, body) {
     throw new HttpError(400, 'invalid_fields');
   }
   if (body.active !== undefined && typeof body.active !== 'boolean') throw new HttpError(400, 'invalid_fields');
+  result.translations_json = translationInput(body.translations, result, existing);
   return result;
 }
 
@@ -66,7 +70,7 @@ function credentials(body) {
   return { email, password: body.password };
 }
 
-export async function createApp({ databasePath = ':memory:', databaseUrl, databaseAuthToken, fetchImpl, seed = true, demo = process.env.NODE_ENV !== 'production', production = false, donation = null, campusAdministratorId } = {}) {
+export async function createApp({ databasePath = ':memory:', databaseUrl, databaseAuthToken, fetchImpl, seed = true, demo = process.env.NODE_ENV !== 'production', production = false, donation = null, campusAdministratorId, campusAdministratorEmail, campusAdministratorPreviousEmail } = {}) {
   if (production && !databaseUrl) throw new Error('Public hosting requires TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.');
   const db = await openDatabase(databasePath, { url: databaseUrl, authToken: databaseAuthToken, fetchImpl });
   if (seed) await seedDatabase(db, hashPassword, { demo });
@@ -77,9 +81,13 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
       throw new Error('Public mode requires a database without local demo accounts.');
     }
   }
-  try { await prepareCampusCatalog(db, campusAdministratorId); }
+  try { await prepareCampusCatalog(db, campusAdministratorId, campusAdministratorEmail, campusAdministratorPreviousEmail); }
   catch (error) { await db.close(); throw error; }
   const attempts = new Map();
+  const translationBudget = { day: '', chars: 0 };
+  const userTranslationBudget = new Map();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  const geminiModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
   const dummyHash = await hashPassword(randomUUID());
   const getItem = async (id, userId = 0) => {
     const row = (await db.prepare(`SELECT ${columns} ${joins} WHERE i.id = ?`).get(userId, id));
@@ -119,6 +127,20 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'json_required');
       }
       const user = (await currentUser(db, req));
+      if (path === '/api/translate-item' && method === 'POST') {
+        signedIn(user);
+        const draft = await readJson(req);
+        if (draft.consent !== true) throw new HttpError(400, 'translation_consent');
+        // Bound anonymous-signup abuse and keep free service usage predictable.
+        const day = new Date().toISOString().slice(0, 10);
+        for (const [id, entry] of userTranslationBudget) if (entry.day !== day) userTranslationBudget.delete(id);
+        const entry = userTranslationBudget.get(user.id) || { day, count: 0 };
+        if (entry.count >= (user.role === 'admin' ? 40 : 5)) throw new HttpError(429, 'translation_limit');
+        entry.count++;
+        userTranslationBudget.set(user.id, entry);
+        const translations = await translateDraft(draft, { budget: translationBudget, geminiKey, geminiModel });
+        return sendJson(res, 200, { translations });
+      }
       if (await listingReviews({ db, req, res, path, method, user, signedIn, getItem })) return;
       if (await lendingRoutes({ db, req, res, path, method, user, signedIn, itemInput, getItem })) return;
       if (await wishlistRoutes({ db, req, res, path, method, user, signedIn })) return;
@@ -127,7 +149,7 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
       if (path === '/api/meta' && method === 'GET') {
         return sendJson(res, 200, {
           categories: (await db.prepare('SELECT * FROM categories ORDER BY id').all()),
-          locations: (await db.prepare('SELECT * FROM locations ORDER BY id').all()), conditions,
+          locations: (await db.prepare('SELECT * FROM locations ORDER BY id').all()), conditions: ['new', ...conditions],
           features: { catalog: true, bookings: true, admin: true, demo_accounts: demo },
           donation,
         });
@@ -196,21 +218,26 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         for (const [query, column] of [['category', 'category_id'], ['location', 'location_id']]) {
           if (url.searchParams.get(query)) { where += ` AND i.${column} = ?`; params.push(positiveId(url.searchParams.get(query))); }
         }
+        const format = url.searchParams.get('format');
+        if (format) {
+          if (!['loan', 'on_site', 'giveaway'].includes(format)) throw new HttpError(400, 'invalid_fields');
+          where += ` AND ${stockFormat('cs')} = ?`; params.push(format);
+        }
         if (url.searchParams.get('condition')) {
-          if (!conditions.includes(url.searchParams.get('condition'))) throw new HttpError(400, 'invalid_fields');
-          where += ' AND i.condition = ?'; params.push(url.searchParams.get('condition'));
+          if (!['new', ...conditions].includes(url.searchParams.get('condition'))) throw new HttpError(400, 'invalid_fields');
+          where += ' AND COALESCE(cs.condition, i.condition) = ?'; params.push(url.searchParams.get('condition'));
         }
         let rows = (await db.prepare(`SELECT ${columns} ${joins} WHERE ${where} ORDER BY i.id DESC`).all(user?.id || 0, ...params));
         const q = (url.searchParams.get('q') || '').trim().slice(0, 100).toLowerCase();
         if (q) rows = rows.filter(row => [row.title, row.description, ...languages.flatMap(language => [
-          catalogTitle(row.title, language), catalogDescription(row, language),
+          catalogTitle(row, language), catalogDescription(row, language),
           catalogLabel(row, language, 'category'), catalogLabel(row, language, 'location'),
         ])].some(value => value.toLowerCase().includes(q)));
         if (url.searchParams.get('sort') === 'title') {
           const language = url.searchParams.get('lang');
           if (languages.includes(language)) {
             const collator = new Intl.Collator(language);
-            rows.sort((a, b) => collator.compare(catalogTitle(a.title, language), catalogTitle(b.title, language)));
+            rows.sort((a, b) => collator.compare(catalogTitle(a, language), catalogTitle(b, language)));
           } else rows.sort((a, b) => a.title.localeCompare(b.title));
         }
         const total = rows.length;
@@ -223,8 +250,8 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         const input = (await itemInput(db, body));
         const photo = parsePhoto(body.imageData);
         const id = await db.transaction(async () => {
-          const id = Number((await db.prepare(`INSERT INTO items (owner_id, category_id, location_id, title, description, condition, max_days, active)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0)`).run(user.id, input.category_id, input.location_id, input.title, input.description, input.condition, input.max_days)).lastInsertRowid);
+          const id = Number((await db.prepare(`INSERT INTO items (owner_id, category_id, location_id, title, description, translations_json, condition, max_days, active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`).run(user.id, input.category_id, input.location_id, input.title, input.description, input.translations_json, input.condition, input.max_days)).lastInsertRowid);
           await db.prepare("INSERT INTO listing_publication (item_id, channel, status) VALUES (?, 'student', 'pending')").run(id);
           if (photo) (await db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(id, photo.mime, photo.bytes));
           return id;
@@ -246,14 +273,14 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
             const existing = await ownedItem(db, id, user);
             const publication = await db.prepare('SELECT channel, status FROM listing_publication WHERE item_id = ?').get(id);
             if (publication?.channel === 'campus') throw new HttpError(403, 'admin_required');
-            const input = await itemInput(db, { ...existing, ...body, active: body.active });
+            const input = await itemInput(db, { ...existing, ...body, active: body.active }, existing);
             const changed = photo !== undefined || Object.keys(input).some(field => input[field] !== existing[field]);
             const needsReview = changed || (publication?.status === 'rejected' && body.active === true);
             if (!needsReview && publication?.status === 'pending' && body.active === true) throw new HttpError(409, 'listing_needs_review');
             const active = needsReview ? 0 : body.active === undefined ? existing.active : Number(body.active);
             if (needsReview) await db.prepare("INSERT INTO listing_publication (item_id, channel, status) VALUES (?, 'student', 'pending') ON CONFLICT(item_id) DO UPDATE SET status = 'pending', reason = '', revision = revision + 1").run(id);
-            (await db.prepare(`UPDATE items SET title = ?, description = ?, category_id = ?, location_id = ?, condition = ?, max_days = ?,
-              active = ?, updated_at = datetime('now') WHERE id = ?`).run(input.title, input.description, input.category_id, input.location_id, input.condition, input.max_days, active, id));
+            (await db.prepare(`UPDATE items SET title = ?, description = ?, translations_json = ?, category_id = ?, location_id = ?, condition = ?, max_days = ?,
+              active = ?, updated_at = datetime('now') WHERE id = ?`).run(input.title, input.description, input.translations_json, input.category_id, input.location_id, input.condition, input.max_days, active, id));
             if (photo !== undefined) {
               (await db.prepare('DELETE FROM item_photos WHERE item_id = ?').run(id));
               if (photo) (await db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(id, photo.mime, photo.bytes));

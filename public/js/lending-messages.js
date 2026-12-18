@@ -1,11 +1,11 @@
 import { messages } from './i18n.js';
 
 Object.assign(messages.en, {
-  bookings: 'Bookings', notifications: 'Notifications', admin: 'Admin', bookItem: 'Request to borrow',
+  bookings: 'Bookings', notifications: 'Notifications', admin: 'Admin', bookItem: 'Request a booking',
   bookingsText: 'Your requests and the things people want to borrow from you.',
   incoming: 'Requests for your items', outgoing: 'Your borrowing requests', noBookings: 'No requests yet.',
   startDate: 'First day', endDate: 'Last day', dateRule: 'Both dates count. Maximum {count} days. Dates use UTC.',
-  message: 'Message to the owner (optional)', sendRequest: 'Send request', requestSent: 'Your request was sent to the owner.',
+  message: 'Message to the owner (optional)', sendRequest: 'Send request', requestSent: 'Your request was sent.',
   pending: 'Awaiting approval', approved: 'Approved', rejected: 'Declined', cancelled: 'Cancelled', borrowed: 'Picked up', returned: 'Returned',
   approve: 'Approve', reject: 'Decline', cancelBooking: 'Cancel request', pickupItem: 'Confirm pickup', returnItem: 'Confirm return',
   statusHistory: 'Status history', bookingDetail: 'Booking #{id}', borrower: 'Borrower', period: 'Dates',
@@ -26,11 +26,11 @@ Object.assign(messages.en, {
   returnHint: 'Confirm return after receiving and checking the item.',
 });
 Object.assign(messages.ru, {
-  bookings: 'Бронирования', notifications: 'Уведомления', admin: 'Админ-панель', bookItem: 'Запросить вещь',
+  bookings: 'Бронирования', notifications: 'Уведомления', admin: 'Админ-панель', bookItem: 'Забронировать',
   bookingsText: 'Ваши заявки и запросы на вещи, которыми вы делитесь.',
   incoming: 'Запросы на ваши вещи', outgoing: 'Ваши заявки', noBookings: 'Пока нет заявок.',
   startDate: 'Первый день', endDate: 'Последний день', dateRule: 'Обе даты включены. Максимум {count} дн. Даты по UTC.',
-  message: 'Сообщение владельцу (необязательно)', sendRequest: 'Отправить заявку', requestSent: 'Заявка отправлена владельцу.',
+  message: 'Сообщение владельцу (необязательно)', sendRequest: 'Отправить заявку', requestSent: 'Заявка отправлена.',
   pending: 'Ожидает решения', approved: 'Подтверждено', rejected: 'Отклонено', cancelled: 'Отменено', borrowed: 'Выдано', returned: 'Возвращено',
   approve: 'Подтвердить', reject: 'Отклонить', cancelBooking: 'Отменить заявку', pickupItem: 'Подтвердить выдачу', returnItem: 'Подтвердить возврат',
   statusHistory: 'История статусов', bookingDetail: 'Бронирование №{id}', borrower: 'Заёмщик', period: 'Даты',
@@ -53,21 +53,21 @@ Object.assign(messages.ru, {
 const errors = {
   en: {
     invalid_dates: 'Choose real dates from today, in order, within the maximum lending period.',
-    dates_unavailable: 'These dates are already reserved. Choose another period.', own_item_booking: 'You cannot borrow your own item.',
+    dates_unavailable: 'No copies are available for this period. Choose another date or time.', own_item_booking: 'You cannot borrow your own item.',
     booking_not_found: 'Booking not found.', booking_forbidden: 'Only the owner and borrower can view this booking.',
-    owner_required: 'Only the item owner can confirm this action.', borrower_required: 'Only the borrower can do this.',
+    owner_required: 'Only the person managing the equipment can confirm this action.', borrower_required: 'Only the borrower can do this.',
     invalid_transition: 'This action is no longer available. Refresh the booking.', item_inactive: 'Restore the listing before approval.',
-    pickup_outside_dates: 'Pickup can only be confirmed within the booked dates.', invalid_rating: 'Choose a whole-number rating from 1 to 5.',
+    pickup_outside_dates: 'Pickup or use can only be confirmed within the booked period.', invalid_rating: 'Choose a whole-number rating from 1 to 5.',
     return_required: 'A review is available after the owner confirms the return.', already_reviewed: 'You have already reviewed this booking.',
     admin_required: 'Administrator access required.', item_has_history: 'This item has booking history. Archive it and keep its owner instead.',
   },
   ru: {
     invalid_dates: 'Выберите существующие даты с сегодняшнего дня, по порядку и в пределах срока выдачи.',
-    dates_unavailable: 'Эти даты уже заняты. Выберите другой период.', own_item_booking: 'Нельзя забронировать свою вещь.',
+    dates_unavailable: 'На выбранный период нет свободных экземпляров. Выберите другую дату или время.', own_item_booking: 'Нельзя забронировать свою вещь.',
     booking_not_found: 'Бронирование не найдено.', booking_forbidden: 'Заявка доступна только владельцу и заёмщику.',
-    owner_required: 'Только владелец вещи может подтвердить это действие.', borrower_required: 'Это действие доступно только заёмщику.',
+    owner_required: 'Это действие может подтвердить ответственный за оборудование.', borrower_required: 'Это действие доступно только заёмщику.',
     invalid_transition: 'Это действие больше недоступно. Обновите заявку.', item_inactive: 'Восстановите объявление перед подтверждением.',
-    pickup_outside_dates: 'Выдачу можно подтвердить только в забронированные даты.', invalid_rating: 'Выберите целую оценку от 1 до 5.',
+    pickup_outside_dates: 'Выдачу или начало использования можно подтвердить только в забронированный период.', invalid_rating: 'Выберите целую оценку от 1 до 5.',
     return_required: 'Отзыв доступен после подтверждения возврата владельцем.', already_reviewed: 'Вы уже оставили отзыв по этой заявке.',
     admin_required: 'Требуются права администратора.', item_has_history: 'У вещи есть история бронирований. Архивируйте её и сохраните владельца.',
   },

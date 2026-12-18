@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS items (
   location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE RESTRICT,
   title TEXT NOT NULL,
   description TEXT NOT NULL,
+  translations_json TEXT NOT NULL DEFAULT '{}',
   condition TEXT NOT NULL CHECK (condition IN ('like_new', 'good', 'used')),
   max_days INTEGER NOT NULL CHECK (max_days BETWEEN 1 AND 30),
   active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
@@ -132,3 +133,45 @@ CREATE TABLE IF NOT EXISTS listing_publication (
   reason TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS listing_publication_status ON listing_publication(status, item_id);
+
+-- Campus stock uses numbered physical copies and tracks time slots independently of legacy loans.
+CREATE TABLE IF NOT EXISTS campus_stock (
+  item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+  quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 500),
+  format TEXT NOT NULL DEFAULT 'loan' CHECK (format IN ('loan', 'on_site')),
+  room TEXT NOT NULL DEFAULT '',
+  condition TEXT NOT NULL CHECK (condition IN ('new', 'like_new', 'good', 'used'))
+);
+
+CREATE TABLE IF NOT EXISTS campus_allocations (
+  booking_id INTEGER PRIMARY KEY REFERENCES bookings(id) ON DELETE RESTRICT,
+  unit_number INTEGER NOT NULL CHECK (unit_number BETWEEN 1 AND 500)
+);
+
+CREATE TABLE IF NOT EXISTS campus_visits (
+  booking_id INTEGER PRIMARY KEY REFERENCES bookings(id) ON DELETE RESTRICT,
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL CHECK (end_time > start_time)
+);
+
+-- Consumable supplies retain their own format without changing existing stock constraints.
+CREATE TABLE IF NOT EXISTS campus_giveaways (
+  item_id INTEGER PRIMARY KEY REFERENCES campus_stock(item_id) ON DELETE CASCADE
+);
+
+-- Larger consumable batches are additive: never rebuild the existing stock/allocation tables.
+CREATE TABLE IF NOT EXISTS campus_giveaway_quantities (
+  item_id INTEGER PRIMARY KEY REFERENCES campus_giveaways(item_id) ON DELETE CASCADE,
+  quantity INTEGER NOT NULL CHECK (quantity BETWEEN 501 AND 10000)
+);
+
+CREATE TABLE IF NOT EXISTS campus_extra_allocations (
+  booking_id INTEGER PRIMARY KEY REFERENCES bookings(id) ON DELETE RESTRICT,
+  unit_number INTEGER NOT NULL CHECK (unit_number BETWEEN 501 AND 10000)
+);
+
+CREATE VIEW IF NOT EXISTS campus_all_allocations AS
+  SELECT booking_id, unit_number FROM campus_allocations
+  UNION ALL
+  SELECT booking_id, unit_number FROM campus_extra_allocations;
+

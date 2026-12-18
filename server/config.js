@@ -45,5 +45,7 @@ export function runtimeConfig(env = process.env) {
     demo: !production,
     donation: donationConfig(env),
     campusAdministratorId: env.KBTU_ADMIN_ACCOUNT_ID,
+    campusAdministratorEmail: env.KBTU_ADMIN_EMAIL,
+    campusAdministratorPreviousEmail: env.KBTU_ADMIN_PREVIOUS_EMAIL,
   };
 }
