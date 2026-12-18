@@ -216,15 +216,15 @@ function profileDialog() {
 function itemDialog(item = null, admin = false) {
   if (!state.user) return authDialog();
   const campus = admin && (!item || item.channel === 'campus');
-  const value = item || { category_id: '', location_id: '', condition: campus ? 'new' : 'good', max_days: 3, quantity: 1, format: campus && state.view === 'giveaways' ? 'giveaway' : 'loan', room: '' };
-  openDialog(`<div class="dialog-heading"><p class="eyebrow">ORTAQ SÖRE / ${t(campus ? 'collectionLabel' : 'shareLabel')}</p><h2 id="dialog-title">${t(campus ? (item ? 'adminEdit' : 'adminNewEquipment') : item ? 'editItem' : 'newItem')}</h2><p>${t(admin ? 'campusCatalogText' : 'listingReviewHelp')}</p></div>
+  const value = item || { category_id: '', location_id: '', condition: campus ? 'new' : 'good', max_days: campus && state.view === 'giveaways' ? 1 : 3, quantity: 1, format: campus && state.view === 'giveaways' ? 'giveaway' : 'loan', room: '' };
+  openDialog(`<div class="dialog-heading"><p class="eyebrow">ORTAQ SÖRE / ${t(campus ? 'collectionLabel' : 'shareLabel')}</p><h2 id="dialog-title">${t(campus ? (item ? 'adminEdit' : 'adminNewEquipment') : item ? 'editItem' : 'newItem')}</h2><p>${t(admin ? (value.format === 'giveaway' ? 'giveawayCatalogText' : 'campusCatalogText') : 'listingReviewHelp')}</p></div>
     <form id="item-form" class="stack-form" novalidate data-id="${item?.id || ''}" data-admin="${admin}"><label>${t('title')}<input name="title" value="${attr(value.title || '')}" placeholder="${t('titlePlaceholder')}" maxlength="90" required></label>
     <label>${t('description')}<textarea name="description" rows="4" minlength="15" maxlength="1500" placeholder="${t('descriptionPlaceholder')}" required>${escape(value.description || '')}</textarea></label>
     ${translationFields(item, admin, escape)}
     <div class="form-row"><label>${t('category')}<select name="category_id" required>${option('', t('chooseCategory'), value.category_id)}${state.meta.categories.map(row => option(row.id, localized(row), value.category_id)).join('')}</select></label>
     <label>${t('location')}<select name="location_id" required>${option('', t('chooseLocation'), value.location_id)}${state.meta.locations.map(row => option(row.id, localized(row), value.location_id)).join('')}</select></label></div>
     <div class="form-row"><label>${t('condition')}<select name="condition">${state.meta.conditions.filter(condition => campus || condition !== 'new').map(condition => option(condition, t(condition), value.condition)).join('')}</select></label>
-    <label id="max-days-field" ${value.format === 'giveaway' ? 'hidden' : ''}>${t('maxDays')}<input name="max_days" type="number" min="1" max="30" value="${value.max_days}" required></label></div>
+    <label id="max-days-field" ${value.format === 'giveaway' ? 'hidden style="display:none"' : ''}>${t('maxDays')}<input name="max_days" type="number" min="1" max="30" value="${value.max_days}" required></label></div>
     ${campus ? `<div class="form-row"><label>${t('stockQuantity')}<input name="quantity" type="number" min="1" max="500" value="${value.quantity || 1}" required></label><label>${t('stockFormat')}<select name="format">${option('loan', t('formatLoan'), value.format)}${option('on_site', t('formatOnSite'), value.format)}${option('giveaway', t('formatGiveaway'), value.format)}</select></label></div><small id="giveaway-stock-hint" ${value.format === 'giveaway' ? '' : 'hidden'}>${t('giveawayStockHint')}</small><label>${t('stockRoom')}<input name="room" maxlength="120" value="${attr(value.room || '')}" placeholder="${attr(t('roomPlaceholder'))}"><small>${t('roomHint')}</small></label>` : ''}
     <label class="upload-label">${t('photo')}<input name="photo" id="photo-input" type="file" accept="image/png,image/jpeg,image/webp"><small>${t(item?.photo_url ? 'replacePhoto' : 'photoHint')}</small></label>
     <img id="photo-preview" class="photo-preview ${item?.photo_url ? '' : 'hidden'}" src="${item?.photo_url || '/assets/box.svg'}" alt="${t('photo')}">
@@ -303,6 +303,7 @@ document.addEventListener('change', async event => {
     const giveaway = event.target.value === 'giveaway';
     const form = event.target.closest('#item-form');
     form.querySelector('#max-days-field').hidden = giveaway;
+    form.querySelector('#max-days-field').style.display = giveaway ? 'none' : '';
     form.querySelector('#giveaway-stock-hint').hidden = !giveaway;
     if (giveaway) form.elements.max_days.value = 1;
   }
