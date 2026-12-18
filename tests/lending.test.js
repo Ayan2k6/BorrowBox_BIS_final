@@ -257,3 +257,52 @@ test('new UI messages and API errors have matching English and Russian keys', as
   }
   delete globalThis.localStorage;
 });
+
+test('campus copies are individually allocated, preserve overlapping approvals and enforce stock changes', async t => {
+  const a = await start(t);
+  await a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 1").run();
+  const created = await a.owner('/api/admin/items', 'POST', { ...itemInput, condition: 'new', quantity: 2 });
+  assert.equal(created.status, 201);
+  const { item } = created.data;
+  assert.equal(item.condition, 'new');
+  assert.equal(item.quantity, 2);
+  assert.equal(item.available_now, 2);
+  const ids = [];
+  for (const client of [a.borrower, a.stranger, a.borrower]) {
+    const response = await client('/api/bookings', 'POST', { item_id: item.id, start_date: day(3), end_date: day(4) });
+    assert.equal(response.status, 201);
+    ids.push(response.data.booking.id);
+  }
+  const approvals = await Promise.all(ids.map(id => a.change(id, 'approved')));
+  assert.deepEqual(approvals.map(result => result.status).sort(), [200, 200, 409]);
+  const units = approvals.filter(result => result.status === 200).map(result => result.data.booking.unit_number);
+  assert.deepEqual(units.sort(), [1, 2]);
+  assert.equal((await a.owner('/api/admin/items/' + item.id, 'PATCH', { quantity: 1 })).data.error, 'stock_in_use');
+  assert.equal((await a.change(ids[approvals.findIndex(result => result.status === 200)], 'cancelled')).status, 200);
+  assert.equal((await a.change(ids[approvals.findIndex(result => result.status === 409)], 'approved')).status, 200);
+  assert.equal((await a.anonymous('/api/items?condition=new&channel=campus')).data.total, 1);
+});
+
+test('campus visit slots distinguish adjacent and overlapping reservations', async t => {
+  const a = await start(t);
+  await a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 1").run();
+  const created = await a.owner('/api/admin/items', 'POST', { ...itemInput, quantity: 1, format: 'on_site', room: 'Main hall, 205' });
+  assert.equal(created.status, 201);
+  const item = created.data.item;
+  assert.equal(item.format, 'on_site');
+  assert.equal(item.max_days, 1);
+  const reserve = async (client, start, end) => {
+    const result = await client('/api/bookings', 'POST', { item_id: item.id, start_date: day(5), end_date: day(5), start_time: start, end_time: end });
+    assert.equal(result.status, 201);
+    return result.data.booking.id;
+  };
+  const first = await reserve(a.borrower, '10:00', '11:00');
+  const adjacent = await reserve(a.stranger, '11:00', '12:00');
+  const overlap = await reserve(a.borrower, '10:30', '11:30');
+  assert.equal((await a.change(first, 'approved')).status, 200);
+  assert.equal((await a.change(adjacent, 'approved')).status, 200);
+  assert.equal((await a.change(overlap, 'approved')).status, 409);
+  assert.equal((await a.borrower('/api/bookings', 'POST', { item_id: item.id, start_date: day(5), end_date: day(5) })).data.error, 'invalid_visit');
+  assert.equal((await a.anonymous('/api/items?channel=campus&format=on_site')).data.total, 1);
+  assert.equal((await a.anonymous('/api/items/' + item.id + '/availability')).data.periods[0].start_time, '10:00');
+});

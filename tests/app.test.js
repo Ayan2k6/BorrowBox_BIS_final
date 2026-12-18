@@ -376,3 +376,25 @@ test('campus stock has its own catalog, and safe migration keeps original equipm
   assert.equal(fresh.data.item.active, true);
   assert.equal((await visitor('/api/auth/register', 'POST', { ...newUser, name: 'KBTU' })).data.error, 'reserved_campus_name');
 });
+
+test('campus administrator can change login email without changing identity or losing records', async t => {
+  const app = await start(t);
+  const account = app.client();
+  const email = randomUUID() + '@example.test';
+  const target = randomUUID() + '@example.test';
+  const password = randomUUID();
+  const registered = await account('/api/auth/register', 'POST', { name: 'Campus manager', email, password });
+  const id = registered.data.user.id;
+  assert.equal(registered.status, 201);
+  await app.db.prepare("UPDATE items SET owner_id = ? WHERE id = 1").run(id);
+  await prepareCampusCatalog(app.db, id, target, email);
+  await prepareCampusCatalog(app.db, id, target, email);
+  const me = await account('/api/me');
+  assert.equal(me.data.user.id, id);
+  assert.equal(me.data.user.name, 'KBTU');
+  assert.equal(me.data.user.role, 'admin');
+  assert.equal(me.data.user.email, target);
+  assert.equal((await app.db.prepare('SELECT owner_id FROM items WHERE id = 1').get()).owner_id, id);
+  assert.equal((await app.client()('/api/auth/login', 'POST', { email, password })).status, 401);
+  assert.equal((await app.client()('/api/auth/login', 'POST', { email: target, password })).status, 200);
+});

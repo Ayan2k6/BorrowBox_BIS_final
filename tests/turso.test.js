@@ -110,9 +110,8 @@ test('Turso HTTP: two app connections serialize overlapping approvals; photos, h
   const guest = reopened.client();
   assert.equal((await guest(created.data.item.photo_url)).status, 404);
   const admin = reopened.client();
-  const registeredAdmin = await admin('/api/auth/register', 'POST', {
-    name: 'Campus moderator', email: randomUUID() + '@example.test', password: randomUUID(),
-  });
+  const adminCredentials = { email: randomUUID() + '@example.test', password: randomUUID() };
+  const registeredAdmin = await admin('/api/auth/register', 'POST', { name: 'Campus moderator', ...adminCredentials });
   assert.equal(registeredAdmin.status, 201);
   await reopened.db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(registeredAdmin.data.user.id);
   const queue = await admin('/api/admin/listing-requests');
@@ -126,6 +125,25 @@ test('Turso HTTP: two app connections serialize overlapping approvals; photos, h
   const publicPhoto = await guest(created.data.item.photo_url);
   assert.equal(publicPhoto.status, 200);
   assert.ok(publicPhoto.data.equals(Buffer.from(imageData.split(',')[1], 'base64')));
+  const adminB = b.client();
+  assert.equal((await adminB('/api/auth/login', 'POST', adminCredentials)).status, 200);
+  const stock = await admin('/api/admin/items', 'POST', {
+    title: 'Campus test stock', description: 'Two physical copies for student projects.',
+    category_id: 1, location_id: 1, condition: 'new', quantity: 2, max_days: 3,
+  });
+  assert.equal(stock.status, 201);
+  const future = new Date(Date.parse(today) + 3 * 86400000).toISOString().slice(0, 10);
+  const campusBookings = [];
+  for (const student of [owner, borrower, owner]) {
+    const response = await student('/api/bookings', 'POST', { item_id: stock.data.item.id, start_date: future, end_date: future });
+    assert.equal(response.status, 201);
+    campusBookings.push(response.data.booking.id);
+  }
+  const stockApprovals = await Promise.all(campusBookings.map((id, index) =>
+    (index === 1 ? adminB : admin)('/api/bookings/' + id, 'PATCH', { status: 'approved' })));
+  assert.deepEqual(stockApprovals.map(result => result.status).sort(), [200, 200, 409]);
+  assert.deepEqual(stockApprovals.filter(result => result.status === 200).map(result => result.data.booking.unit_number).sort(), [1, 2]);
+
   assert.equal((await reopened.db.prepare('PRAGMA foreign_key_check').all()).length,0);
   assert.equal(remote.streams.size,0,'all streams closed');
   assert.ok(remote.calls.some(call=>call.sql==='BEGIN IMMEDIATE'));
