@@ -132,3 +132,23 @@ CREATE TABLE IF NOT EXISTS listing_publication (
   reason TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS listing_publication_status ON listing_publication(status, item_id);
+
+-- Campus stock uses numbered physical copies and tracks time slots independently of legacy loans.
+CREATE TABLE IF NOT EXISTS campus_stock (
+  item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+  quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 500),
+  format TEXT NOT NULL DEFAULT 'loan' CHECK (format IN ('loan', 'on_site')),
+  room TEXT NOT NULL DEFAULT '',
+  condition TEXT NOT NULL CHECK (condition IN ('new', 'like_new', 'good', 'used'))
+);
+
+CREATE TABLE IF NOT EXISTS campus_allocations (
+  booking_id INTEGER PRIMARY KEY REFERENCES bookings(id) ON DELETE RESTRICT,
+  unit_number INTEGER NOT NULL CHECK (unit_number BETWEEN 1 AND 500)
+);
+
+CREATE TABLE IF NOT EXISTS campus_visits (
+  booking_id INTEGER PRIMARY KEY REFERENCES bookings(id) ON DELETE RESTRICT,
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL CHECK (end_time > start_time)
+);

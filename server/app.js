@@ -9,6 +9,7 @@ import { HttpError, readJson, sendJson, text, positiveId, parsePhoto } from './h
 import { lendingRoutes } from './lending.js';
 import { wishlistRoutes } from './wishlist.js';
 import { listingReviews, prepareCampusCatalog, reservedCampusName } from './listings.js';
+import { stockColumns } from './inventory.js';
 import { catalogDescription, catalogLabel, catalogTitle, languages } from '../public/js/catalog-translations.js';
 
 const publicRoot = resolve(fileURLToPath(new URL('../public/', import.meta.url)));
@@ -17,15 +18,16 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 const columns = `i.*, CASE WHEN pbl.channel = 'campus' THEN 'KBTU' ELSE u.name END AS owner_name, c.slug AS category_slug,
   COALESCE(pbl.channel, 'student') AS channel, COALESCE(pbl.status, 'approved') AS publication_status, COALESCE(pbl.reason, '') AS publication_reason,
   c.name_en AS category_en, c.name_ru AS category_ru,
-  l.name_en AS location_en, l.name_ru AS location_ru,
+  l.name_en AS location_en, l.name_ru AS location_ru, ${stockColumns},
   p.id AS photo_id, EXISTS(SELECT 1 FROM favorites f WHERE f.item_id = i.id AND f.user_id = ?) AS saved`;
 const joins = `FROM items i JOIN users u ON u.id = i.owner_id
   JOIN categories c ON c.id = i.category_id JOIN locations l ON l.id = i.location_id
-  LEFT JOIN item_photos p ON p.item_id = i.id LEFT JOIN listing_publication pbl ON pbl.item_id = i.id`;
+  LEFT JOIN item_photos p ON p.item_id = i.id LEFT JOIN listing_publication pbl ON pbl.item_id = i.id
+  LEFT JOIN campus_stock cs ON cs.item_id = i.id`;
 const conditions = ['like_new', 'good', 'used'];
 
 function presentItem(row) {
-  return { ...row, active: Boolean(row.active), saved: Boolean(row.saved),
+  return { ...row, condition: row.stock_condition ?? row.condition, active: Boolean(row.active), saved: Boolean(row.saved),
     photo_url: row.photo_id ? `/media/${row.photo_id}` : null };
 }
 
@@ -66,7 +68,7 @@ function credentials(body) {
   return { email, password: body.password };
 }
 
-export async function createApp({ databasePath = ':memory:', databaseUrl, databaseAuthToken, fetchImpl, seed = true, demo = process.env.NODE_ENV !== 'production', production = false, donation = null, campusAdministratorId } = {}) {
+export async function createApp({ databasePath = ':memory:', databaseUrl, databaseAuthToken, fetchImpl, seed = true, demo = process.env.NODE_ENV !== 'production', production = false, donation = null, campusAdministratorId, campusAdministratorEmail, campusAdministratorPreviousEmail } = {}) {
   if (production && !databaseUrl) throw new Error('Public hosting requires TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.');
   const db = await openDatabase(databasePath, { url: databaseUrl, authToken: databaseAuthToken, fetchImpl });
   if (seed) await seedDatabase(db, hashPassword, { demo });
@@ -77,7 +79,7 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
       throw new Error('Public mode requires a database without local demo accounts.');
     }
   }
-  try { await prepareCampusCatalog(db, campusAdministratorId); }
+  try { await prepareCampusCatalog(db, campusAdministratorId, campusAdministratorEmail, campusAdministratorPreviousEmail); }
   catch (error) { await db.close(); throw error; }
   const attempts = new Map();
   const dummyHash = await hashPassword(randomUUID());
@@ -127,7 +129,7 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
       if (path === '/api/meta' && method === 'GET') {
         return sendJson(res, 200, {
           categories: (await db.prepare('SELECT * FROM categories ORDER BY id').all()),
-          locations: (await db.prepare('SELECT * FROM locations ORDER BY id').all()), conditions,
+          locations: (await db.prepare('SELECT * FROM locations ORDER BY id').all()), conditions: ['new', ...conditions],
           features: { catalog: true, bookings: true, admin: true, demo_accounts: demo },
           donation,
         });
@@ -196,9 +198,14 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         for (const [query, column] of [['category', 'category_id'], ['location', 'location_id']]) {
           if (url.searchParams.get(query)) { where += ` AND i.${column} = ?`; params.push(positiveId(url.searchParams.get(query))); }
         }
+        const format = url.searchParams.get('format');
+        if (format) {
+          if (!['loan', 'on_site'].includes(format)) throw new HttpError(400, 'invalid_fields');
+          where += " AND COALESCE(cs.format, 'loan') = ?"; params.push(format);
+        }
         if (url.searchParams.get('condition')) {
-          if (!conditions.includes(url.searchParams.get('condition'))) throw new HttpError(400, 'invalid_fields');
-          where += ' AND i.condition = ?'; params.push(url.searchParams.get('condition'));
+          if (!['new', ...conditions].includes(url.searchParams.get('condition'))) throw new HttpError(400, 'invalid_fields');
+          where += ' AND COALESCE(cs.condition, i.condition) = ?'; params.push(url.searchParams.get('condition'));
         }
         let rows = (await db.prepare(`SELECT ${columns} ${joins} WHERE ${where} ORDER BY i.id DESC`).all(user?.id || 0, ...params));
         const q = (url.searchParams.get('q') || '').trim().slice(0, 100).toLowerCase();
