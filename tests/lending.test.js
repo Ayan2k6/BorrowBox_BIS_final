@@ -347,3 +347,38 @@ test('free supplies reserve one copy, prevent double allocation, and finish with
   assert.equal(restocked.status, 200);
   assert.equal(restocked.data.item.available_now, 2);
 });
+
+test('large free-supply batches support 1000 units, allocation beyond 500 and safe restocking', async t => {
+  const a = await start(t);
+  await a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 1").run();
+  const input = { ...itemInput, title: 'Pens', condition: 'new', quantity: 1000, format: 'giveaway' };
+  assert.equal((await a.owner('/api/admin/items', 'POST', { ...input, format: 'loan' })).status, 400);
+  assert.equal((await a.owner('/api/admin/items', 'POST', { ...input, quantity: 10001 })).status, 400);
+  const created = await a.owner('/api/admin/items', 'POST', input);
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  const { item } = created.data;
+  assert.equal(item.quantity, 1000);
+  assert.equal(item.available_now, 1000);
+  // Simulate 500 historic collections using one database transaction.
+  await a.db.transaction(async () => {
+    const booking = a.db.prepare("INSERT INTO bookings (item_id, borrower_id, start_date, end_date, status) VALUES (?, 2, '2025-01-01', '2025-01-01', 'returned')");
+    const allocation = a.db.prepare('INSERT INTO campus_allocations (booking_id, unit_number) VALUES (?, ?)');
+    for (let unit = 1; unit <= 500; unit++) {
+      const { lastInsertRowid } = await booking.run(item.id);
+      await allocation.run(Number(lastInsertRowid), unit);
+    }
+  });
+  assert.equal((await a.anonymous('/api/items/' + item.id)).data.item.available_now, 500);
+  const request = await a.borrower('/api/bookings', 'POST', { item_id: item.id });
+  assert.equal(request.status, 201);
+  const approved = await a.change(request.data.booking.id, 'approved');
+  assert.equal(approved.status, 200, JSON.stringify(approved.data));
+  assert.equal(approved.data.booking.unit_number, 501);
+  assert.equal((await a.change(request.data.booking.id, 'collected')).status, 200);
+  assert.equal((await a.anonymous('/api/items/' + item.id)).data.item.available_now, 499);
+  assert.equal((await a.owner('/api/admin/items/' + item.id, 'PATCH', { quantity: 500 })).data.error, 'stock_in_use');
+  const update = await a.owner('/api/admin/items/' + item.id, 'PATCH', { quantity: 1500 });
+  assert.equal(update.status, 200);
+  assert.equal(update.data.item.available_now, 999);
+});
+
