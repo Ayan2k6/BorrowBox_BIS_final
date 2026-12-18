@@ -225,7 +225,7 @@ function itemDialog(item = null, admin = false) {
     <label>${t('location')}<select name="location_id" required>${option('', t('chooseLocation'), value.location_id)}${state.meta.locations.map(row => option(row.id, localized(row), value.location_id)).join('')}</select></label></div>
     <div class="form-row"><label>${t('condition')}<select name="condition">${state.meta.conditions.filter(condition => campus || condition !== 'new').map(condition => option(condition, t(condition), value.condition)).join('')}</select></label>
     <label id="max-days-field" ${value.format === 'giveaway' ? 'hidden style="display:none"' : ''}>${t('maxDays')}<input name="max_days" type="number" min="1" max="30" value="${value.max_days}" required></label></div>
-    ${campus ? `<div class="form-row"><label>${t('stockQuantity')}<input name="quantity" type="number" min="1" max="500" value="${value.quantity || 1}" required></label><label>${t('stockFormat')}<select name="format">${option('loan', t('formatLoan'), value.format)}${option('on_site', t('formatOnSite'), value.format)}${option('giveaway', t('formatGiveaway'), value.format)}</select></label></div><small id="giveaway-stock-hint" ${value.format === 'giveaway' ? '' : 'hidden'}>${t('giveawayStockHint')}</small><label>${t('stockRoom')}<input name="room" maxlength="120" value="${attr(value.room || '')}" placeholder="${attr(t('roomPlaceholder'))}"><small>${t('roomHint')}</small></label>` : ''}
+    ${campus ? `<div class="form-row"><label>${t('stockQuantity')}<input name="quantity" type="number" min="1" max="${value.format === 'giveaway' ? 10000 : 500}" value="${value.quantity || 1}" required></label><label>${t('stockFormat')}<select name="format">${option('loan', t('formatLoan'), value.format)}${option('on_site', t('formatOnSite'), value.format)}${option('giveaway', t('formatGiveaway'), value.format)}</select></label></div><small id="giveaway-stock-hint" ${value.format === 'giveaway' ? '' : 'hidden'}>${t('giveawayStockHint')}</small><label>${t('stockRoom')}<input name="room" maxlength="120" value="${attr(value.room || '')}" placeholder="${attr(t('roomPlaceholder'))}"><small>${t('roomHint')}</small></label>` : ''}
     <label class="upload-label">${t('photo')}<input name="photo" id="photo-input" type="file" accept="image/png,image/jpeg,image/webp"><small>${t(item?.photo_url ? 'replacePhoto' : 'photoHint')}</small></label>
     <img id="photo-preview" class="photo-preview ${item?.photo_url ? '' : 'hidden'}" src="${item?.photo_url || '/assets/box.svg'}" alt="${t('photo')}">
     <p class="form-error" role="alert"></p><div class="form-actions">${button(t('cancel'), 'close-dialog', 'button secondary')}<button type="submit" class="button primary">${t(admin ? (item ? 'saveChanges' : 'publish') : 'sendForReview')}</button></div></form>`, 'listing-dialog');
@@ -305,6 +305,7 @@ document.addEventListener('change', async event => {
     form.querySelector('#max-days-field').hidden = giveaway;
     form.querySelector('#max-days-field').style.display = giveaway ? 'none' : '';
     form.querySelector('#giveaway-stock-hint').hidden = !giveaway;
+    form.elements.quantity.max = giveaway ? 10000 : 500;
     if (giveaway) form.elements.max_days.value = 1;
   }
   if (event.target.id === 'photo-input') {
@@ -403,3 +404,4 @@ async function start() {
 document.addEventListener('click', event => { if (event.target.closest('[data-action="boot-retry"]')) start(); });
 start();
 setInterval(() => { if (!document.hidden) lending.badgeCount(); }, 30000);
+

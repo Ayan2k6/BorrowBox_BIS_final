@@ -328,6 +328,7 @@ const giveawayMessages = {
     "giveawayUnavailable": "Қазір бос дана жоқ.",
     "giveawayStockHint": "Партиядағы жалпы санды, соның ішінде бұрын берілген даналарды көрсетіңіз. Қорды толықтырғанда жалпы санды көбейтіңіз.",
     "errors": {
+      "invalid_stock": "Санын және пайдалану түрін дұрыс көрсетіңіз: жалға алу үшін 1–500, тегін алу үшін 1–10 000 дана.",
       "giveaway_empty": "Қазір алуға болатын дана жоқ.",
       "giveaway_pending": "Бұл затқа белсенді өтініміңіз бар.",
       "stock_history": "Заттың берілу тарихы бар болғандықтан, пайдалану тәсілін өзгерту мүмкін емес. Жаңа жазба қосыңыз."
@@ -346,6 +347,7 @@ const giveawayMessages = {
     "giveawayUnavailable": "No copies are available right now.",
     "giveawayStockHint": "Enter the total batch size, including copies already collected. To restock, increase the total.",
     "errors": {
+      "invalid_stock": "Enter 1–500 copies for lending or 1–10,000 for free supplies, and select a valid condition and usage type.",
       "giveaway_empty": "No copies are available to collect.",
       "giveaway_pending": "You already have an active request for this item.",
       "stock_history": "This item's history prevents changing its usage type. Create a new listing."
@@ -364,6 +366,7 @@ const giveawayMessages = {
     "giveawayUnavailable": "Свободных экземпляров сейчас нет.",
     "giveawayStockHint": "Укажите общий размер партии, включая уже выданные экземпляры. При пополнении увеличьте общее количество.",
     "errors": {
+      "invalid_stock": "Укажите от 1 до 500 экземпляров для проката или от 1 до 10 000 для выдачи без возврата, а также состояние и формат.",
       "giveaway_empty": "Свободных экземпляров для выдачи нет.",
       "giveaway_pending": "У вас уже есть активная заявка на этот предмет.",
       "stock_history": "Нельзя изменить формат использования предмета с историей выдачи. Создайте новое объявление."
@@ -396,3 +399,4 @@ export function errorMessage(code) { return messages[language].errors[code] || m
 export const localized = (row, prefix = 'name') => catalogLabel(row, language, prefix);
 export const itemTitle = title => catalogTitle(title, language);
 export const itemDescription = item => catalogDescription(item, language);
+
