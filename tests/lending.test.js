@@ -306,3 +306,44 @@ test('campus visit slots distinguish adjacent and overlapping reservations', asy
   assert.equal((await a.anonymous('/api/items?channel=campus&format=on_site')).data.total, 1);
   assert.equal((await a.anonymous('/api/items/' + item.id + '/availability')).data.periods[0].start_time, '10:00');
 });
+
+test('free supplies reserve one copy, prevent double allocation, and finish with permanent collection', async t => {
+  const a = await start(t);
+  await a.db.prepare("UPDATE users SET role = 'admin' WHERE id = 1").run();
+  const created = await a.owner('/api/admin/items', 'POST', {
+    ...itemInput, title: 'Notebook', condition: 'new', quantity: 1, format: 'giveaway',
+  });
+  assert.equal(created.status, 201);
+  const { item } = created.data;
+  assert.equal(item.format, 'giveaway');
+  assert.equal(item.available_now, 1);
+  assert.equal((await a.anonymous('/api/items?channel=campus&format=giveaway')).data.total, 1);
+  assert.equal((await a.anonymous('/api/items?channel=campus&format=loan')).data.total, 0);
+  const first = await a.borrower('/api/bookings', 'POST', { item_id: item.id });
+  assert.equal(first.status, 201);
+  assert.equal(first.data.booking.format, 'giveaway');
+  assert.equal((await a.borrower('/api/bookings', 'POST', { item_id: item.id })).data.error, 'giveaway_pending');
+  const second = await a.stranger('/api/bookings', 'POST', { item_id: item.id });
+  assert.equal(second.status, 201);
+  const ids = [first.data.booking.id, second.data.booking.id];
+  const approvals = await Promise.all(ids.map(id => a.change(id, 'approved')));
+  assert.deepEqual(approvals.map(result => result.status).sort(), [200, 409]);
+  const winner = ids[approvals.findIndex(result => result.status === 200)];
+  const loser = ids.find(id => id !== winner);
+  assert.equal((await a.anonymous('/api/items/' + item.id)).data.item.available_now, 0);
+  // A cancelled approval restores the uncollected copy.
+  assert.equal((await a.change(winner, 'cancelled')).status, 200);
+  assert.equal((await a.anonymous('/api/items/' + item.id)).data.item.available_now, 1);
+  assert.equal((await a.change(loser, 'approved')).status, 200);
+  assert.equal((await a.change(loser, 'borrowed')).status, 409);
+  assert.equal((await a.change(loser, 'returned')).status, 409);
+  assert.equal((await a.change(loser, 'collected')).status, 200);
+  assert.equal((await a.change(loser, 'cancelled')).status, 409);
+  await a.db.prepare("UPDATE bookings SET start_date = '2025-01-01', end_date = '2025-01-01' WHERE id = ?").run(loser);
+  assert.equal((await a.anonymous('/api/items/' + item.id)).data.item.available_now, 0);
+  assert.equal((await a.borrower('/api/bookings', 'POST', { item_id: item.id })).data.error, 'giveaway_empty');
+  assert.equal((await a.owner('/api/admin/items/' + item.id, 'PATCH', { format: 'loan' })).data.error, 'stock_history');
+  const restocked = await a.owner('/api/admin/items/' + item.id, 'PATCH', { quantity: 3 });
+  assert.equal(restocked.status, 200);
+  assert.equal(restocked.data.item.available_now, 2);
+});
