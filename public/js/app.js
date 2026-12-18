@@ -32,7 +32,7 @@ function toast(message) {
 
 function header() {
   return `<header class="site-header"><div class="header-inner">
-    <a class="brand" href="#campus" aria-label="Ortaq Söre">${icon('box')}<span>Ortaq<span class="brand-light"> Söre</span><small>${t('tagline')}</small></span></a>
+    <a class="brand" href="#campus" aria-label="Ortaq Söre"><span class="brand-mark" aria-hidden="true"><img class="kbtu-logo" src="/assets/kbtu-mark.png" alt=""></span><span>Ortaq<span class="brand-light"> Söre</span><small>${t('tagline')}</small></span></a>
     <nav aria-label="${t('mainNav')}">
       ${[['campus', 'campusCatalog'], ['explore', 'studentCatalog'], ...(state.user ? [['bookings', 'bookings']] : []), ['wishlist', 'wishlist'], ['support', 'support'], ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
     </nav>
@@ -47,7 +47,7 @@ function header() {
 }
 
 function footer() {
-  return `<footer class="site-footer"><div><a class="footer-brand" href="#campus">${icon('box')} Ortaq Söre</a><p>${t('footerText')}</p></div>
+  return `<footer class="site-footer"><div class="footer-identity"><div class="footer-university"><img class="kbtu-logo" src="/assets/kbtu-mark.png" alt="Kazakh-British Technical University" loading="lazy"></div><a class="footer-brand" href="#campus">${icon('box')} Ortaq Söre</a><p>${t('footerText')}</p></div>
     <div class="footer-end"><a href="#about">${t('about')}</a><p>${t('team')}</p>${state.meta?.features.demo_accounts ? `<small>${t('sample')}</small>` : ''}</div></footer>`;
 }
 
