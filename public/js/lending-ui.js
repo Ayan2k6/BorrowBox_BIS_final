@@ -7,7 +7,9 @@ export function createLendingUI({ state, escape, button, openDialog, closeDialog
   const dateStyle = () => locale() === 'kk-KZ' ? 'short' : 'medium';
   const date = value => new Intl.DateTimeFormat(locale(), { dateStyle: dateStyle(), timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
   const timestamp = value => new Intl.DateTimeFormat(locale(), { dateStyle: dateStyle(), timeStyle: 'short' }).format(new Date(value.replace(' ', 'T') + 'Z'));
-  const period = row => `${date(row.start_date)} — ${date(row.end_date)}`;
+  const period = row => row.start_time ? `${date(row.start_date)}, ${row.start_time} – ${row.end_time}` : `${date(row.start_date)} – ${date(row.end_date)}`;
+  const ownerFor = row => row.channel === 'campus' ? state.user?.role === 'admin' : row.owner_id === state.user?.id;
+  const campusTime = () => { const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Almaty', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(p => [p.type, p.value])); return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` }; };
   const badge = status => `<span class="status-badge status-${status}">${t(status)}</span>`;
   const refresh = () => button(t('refresh'), 'lending-refresh', 'button secondary');
 
@@ -46,15 +48,17 @@ export function createLendingUI({ state, escape, button, openDialog, closeDialog
       let html;
       if (view === 'bookings') {
         const { bookings } = await api('/api/bookings');
-        html = `<p class="page-intro">${t('bookingsText')}</p>` + [['outgoing', bookings.filter(b => b.borrower_id === state.user.id)], ['incoming', bookings.filter(b => b.owner_id === state.user.id)]].map(([label, rows]) =>
-          `<section class="booking-group"><h2>${t(label)}</h2>${rows.length ? rows.map(row => `<article class="booking-card"><div><h3>${e(itemTitle(row.item_title))}</h3><p>${e(period(row))}</p><p>${t(row.owner_id === state.user.id ? 'borrower' : 'owner')}: ${e(row.owner_id === state.user.id ? row.borrower_name : row.owner_name)}</p></div><div class="booking-side">${badge(row.status)}${button(t('viewBooking'), 'booking-detail', 'button secondary', `data-id="${row.id}"`)}</div></article>`).join('') : `<p class="muted">${t('noBookings')}</p>`}</section>`).join('');
+        html = `<p class="page-intro">${t('bookingsText')}</p>` + [['outgoing', bookings.filter(b => b.borrower_id === state.user.id)], ['incoming', bookings.filter(ownerFor)]].map(([label, rows]) =>
+          `<section class="booking-group"><h2>${t(label)}</h2>${rows.length ? rows.map(row => `<article class="booking-card"><div><h3>${e(itemTitle(row.item_title))}</h3><p>${e(period(row))}</p><p>${t(ownerFor(row) ? 'borrower' : 'owner')}: ${e(ownerFor(row) ? row.borrower_name : row.owner_name)}</p></div><div class="booking-side">${badge(row.status)}${button(t('viewBooking'), 'booking-detail', 'button secondary', `data-id="${row.id}"`)}</div></article>`).join('') : `<p class="muted">${t('noBookings')}</p>`}</section>`).join('');
       } else if (view === 'notifications') {
         const { notifications } = await api('/api/notifications');
         html = `<div class="page-tools">${button(t('markAllRead'), 'notifications-read', 'button secondary')}</div>` + (notifications.length ? notifications.map(row => `<article class="booking-card ${row.is_read ? '' : 'notification-unread'}"><div><h3>${t(`notice_${row.message_key}`)}</h3><p>${e(itemTitle(row.item_title))}</p><small>${timestamp(row.created_at)} · ${t(row.is_read ? 'read' : 'unread')}</small></div>${button(t('viewBooking'), 'notification-open', 'button secondary', `data-id="${row.booking_id}" data-notification="${row.id}"`)}</article>`).join('') : `<p>${t('noNotifications')}</p>`);
       } else {
         if (state.user?.role !== 'admin') { target.innerHTML = `<p role="alert">${t('adminDenied')}</p>`; return; }
-        const [listing, queue] = await Promise.all([api('/api/admin/items'), api('/api/admin/listing-requests')]);
-        html = requestsList(queue.requests) + `<p class="page-intro">${t('adminText')}</p><div class="page-tools">${button(t('campusAdd'), 'admin-new', 'button primary')}<span>${t('itemCount', { count: listing.items.length })}</span></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>ID</th><th>${t('title')}</th><th>${t('owner')}</th><th>${t('condition')}</th><th>${t('edit')}</th></tr></thead><tbody>${listing.items.filter(row => row.publication_status === 'approved').map(row => `<tr><td>${row.id}</td><td><strong>${e(itemTitle(row.title))}</strong><small>${t(row.active ? 'active' : 'paused')}${row.has_history ? ` · ${t('historyKept')}` : ''}</small></td><td>${e(row.owner_name)}</td><td>${t(row.condition)}</td><td><div class="table-actions">${button(t('adminEdit'), 'admin-edit', 'button secondary', `data-id="${row.id}"`)}${button(t(row.active ? 'archive' : 'restoreAdmin'), 'admin-toggle', 'button secondary', `data-id="${row.id}" data-active="${Boolean(row.active)}"`)}${button(t('deleteItem'), 'admin-delete', 'button danger', `data-id="${row.id}" ${row.has_history ? 'disabled' : ''}`)}</div></td></tr>`).join('')}</tbody></table></div>`;
+        const [listing, queue, bookings] = await Promise.all([api('/api/admin/items'), api('/api/admin/listing-requests'), api('/api/bookings')]);
+        const campusRows = bookings.bookings.filter(row => row.channel === 'campus' && ['pending','approved','borrowed'].includes(row.status));
+        const requests = `<section class="booking-group"><h2>${t('campusRequests')} (${campusRows.length})</h2>${campusRows.length ? campusRows.map(row => `<article class="booking-card"><div><h3>${e(itemTitle(row.item_title))}</h3><p>${e(row.borrower_name)} · ${e(period(row))}</p></div><div class="booking-side">${badge(row.status)}${button(t('viewBooking'), 'booking-detail', 'button secondary', `data-id="${row.id}"`)}</div></article>`).join('') : `<p class="muted">${t('noBookings')}</p>`}</section>`;
+        html = `<h2>${t('adminStockTitle')}</h2><p class="page-intro">${t('adminStockNote')}</p>` + requests + requestsList(queue.requests) + `<p class="page-intro">${t('adminText')}</p><div class="page-tools">${button(t('campusAdd'), 'admin-new', 'button primary')}<span>${t('itemCount', { count: listing.items.length })}</span></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>ID</th><th>${t('title')}</th><th>${t('owner')}</th><th>${t('condition')}</th><th>${t('stockOverview')}</th><th>${t('edit')}</th></tr></thead><tbody>${listing.items.filter(row => row.publication_status === 'approved').map(row => `<tr><td>${row.id}</td><td><strong>${e(itemTitle(row.title))}</strong><small>${t(row.active ? 'active' : 'paused')}${row.has_history ? ` · ${t('historyKept')}` : ''}</small></td><td>${e(row.owner_name)}</td><td>${t(row.stock_condition || row.condition)}</td><td>${row.channel === 'campus' ? `<strong>${t('stockTotal', { count: row.quantity })}</strong><small>${t('stockAvailable', { count: row.available_now ?? 0 })}</small><small>${t(row.format === 'on_site' ? 'formatOnSite' : 'formatLoan')}</small>` : '–'}</td><td><div class="table-actions">${button(t('adminEdit'), 'admin-edit', 'button secondary', `data-id="${row.id}"`)}${button(t(row.active ? 'archive' : 'restoreAdmin'), 'admin-toggle', 'button secondary', `data-id="${row.id}" data-active="${Boolean(row.active)}"`)}${button(t('deleteItem'), 'admin-delete', 'button danger', `data-id="${row.id}" ${row.has_history ? 'disabled' : ''}`)}</div></td></tr>`).join('')}</tbody></table></div>`;
       }
       if (state.view === view && state.searchVersion === version && target.isConnected) target.innerHTML = html;
       badgeCount();
@@ -69,22 +73,22 @@ export function createLendingUI({ state, escape, button, openDialog, closeDialog
 
   async function detail(item) {
     const [{ reviews }, { periods }] = await Promise.all([api(`/api/items/${item.id}/reviews`), api(`/api/items/${item.id}/availability`)]);
-    return `<section class="item-lending"><h3>${t('unavailable')}</h3>${periods.length ? `<ul>${periods.map(row => `<li>${e(period(row))}</li>`).join('')}</ul>` : `<p>${t('noReservedDates')}</p>`}
-      ${item.active && state.user?.id !== item.owner_id ? button(t('bookItem'), 'booking-new', 'button primary wide', `data-id="${item.id}"`) : ''}
+    return `<section class="item-lending">${item.channel === 'campus' ? `<div class="stock-line"><strong>${t('stockAvailable', { count: item.available_now ?? 0 })}</strong><span>${t('stockTotal', { count: item.quantity })}</span></div>` : ''}<h3>${t(item.channel === 'campus' ? 'bookedPeriods' : 'unavailable')}</h3>${periods.length ? `<ul>${periods.map(row => `<li>${e(period(row))}</li>`).join('')}</ul>` : `<p>${t('noReservedDates')}</p>`}
+      ${item.active && (item.channel === 'campus' ? state.user?.role !== 'admin' : state.user?.id !== item.owner_id) ? button(t(item.format === 'on_site' ? 'bookVisit' : 'bookItem'), 'booking-new', 'button primary wide', `data-id="${item.id}"`) : ''}
       <h3>${t('reviews')} (${reviews.length})</h3>${reviews.length ? reviews.map(row => `<article class="review"><strong>${e(row.author_name)} · ${row.rating}/5</strong><p>${e(row.comment)}</p></article>`).join('') : `<p>${t('noReviews')}</p>`}</section>`;
   }
 
   async function bookingDetail(id) {
     const { booking: row, events, review } = await api(`/api/bookings/${id}`);
-    const owner = row.owner_id === state.user.id;
+    const owner = ownerFor(row);
     const transitions = [];
     if (owner && row.status === 'pending') transitions.push(['approved', 'approve'], ['rejected', 'reject']);
-    const today = new Date().toISOString().slice(0, 10);
-    if (owner && row.status === 'approved' && today >= row.start_date && today <= row.end_date) transitions.push(['borrowed', 'pickupItem']);
-    if (owner && row.status === 'borrowed') transitions.push(['returned', 'returnItem']);
+    const now = row.channel === 'campus' ? campusTime() : { date: new Date().toISOString().slice(0, 10) };
+    if (owner && row.status === 'approved' && now.date >= row.start_date && now.date <= row.end_date && (!row.start_time || (now.time >= row.start_time && now.time < row.end_time))) transitions.push(['borrowed', row.start_time ? 'onSitePickup' : 'pickupItem']);
+    if (owner && row.status === 'borrowed') transitions.push(['returned', row.start_time ? 'onSiteReturn' : 'returnItem']);
     if ((!owner && row.status === 'pending') || row.status === 'approved') transitions.push(['cancelled', 'cancelBooking']);
-    openDialog(`<div class="dialog-heading"><h2 id="dialog-title">${t('bookingDetail', { id: row.id })}</h2><p>${e(itemTitle(row.item_title))}</p>${badge(row.status)}</div><div class="booking-facts"><p>${t('period')}: ${e(period(row))}</p><p>${t('owner')}: ${e(row.owner_name)}</p><p>${t('borrower')}: ${e(row.borrower_name)}</p><p class="item-description">${e(row.message)}</p></div>
-      ${owner && ['approved', 'borrowed'].includes(row.status) ? `<p class="muted">${t(row.status === 'approved' ? 'pickupHint' : 'returnHint')}</p>` : ''}
+    openDialog(`<div class="dialog-heading"><h2 id="dialog-title">${t('bookingDetail', { id: row.id })}</h2><p>${e(itemTitle(row.item_title))}</p>${badge(row.status)}</div><div class="booking-facts"><p>${t('period')}: ${e(period(row))}</p>${row.unit_number ? `<p>${t('stockUnit', { number: row.unit_number })}</p>` : ''}${row.channel === 'campus' ? `<p>${t('location')}: ${e(localized(row, 'location'))}${row.room ? ` · ${e(row.room)}` : ''}</p>` : ''}<p>${t('owner')}: ${e(row.owner_name)}</p><p>${t('borrower')}: ${e(row.borrower_name)}</p><p class="item-description">${e(row.message)}</p></div>
+      ${owner && ['approved', 'borrowed'].includes(row.status) ? `<p class="muted">${t(row.start_time ? (row.status === 'approved' ? 'visitPickupHint' : 'visitReturnHint') : (row.status === 'approved' ? 'pickupHint' : 'returnHint'))}</p>` : ''}
       <div class="form-actions booking-actions">${transitions.map(([status, label]) => button(t(label), 'booking-transition', 'button secondary', `data-id="${id}" data-status="${status}"`)).join('')}</div>
       <h3>${t('statusHistory')}</h3><ol class="status-history">${events.map(event => `<li><strong>${t(event.new_status)}</strong><span>${e(event.actor_name)} · ${timestamp(event.created_at)}</span></li>`).join('')}</ol>
       ${review ? `<section class="review"><h3>${t('reviews')} · ${review.rating}/5</h3><p>${e(review.comment)}</p></section>` : !owner && row.status === 'returned' ? `<form id="review-form" class="stack-form" data-id="${id}"><h3>${t('writeReview')}</h3><label>${t('rating')}<select name="rating">${[5, 4, 3, 2, 1].map(n => `<option value="${n}">${n}/5</option>`).join('')}</select></label><label>${t('comment')}<textarea name="comment" maxlength="1000" rows="3"></textarea></label><p class="form-error" role="alert"></p><button class="button primary" type="submit">${t('submitReview')}</button></form>` : ''}`, 'booking-dialog');
@@ -97,7 +101,17 @@ export function createLendingUI({ state, escape, button, openDialog, closeDialog
     if (name === 'booking-new') {
       if (!state.user) { authDialog(); return true; }
       const { item } = await api(`/api/items/${id}`);
-      openDialog(`<div class="dialog-heading"><h2 id="dialog-title">${t('bookItem')}</h2><p>${e(itemTitle(item.title))}</p></div><form id="booking-form" class="stack-form" data-id="${id}"><p>${t('dateRule', { count: item.max_days })}</p><div class="form-row"><label>${t('startDate')}<input name="start_date" type="date" min="${new Date().toISOString().slice(0, 10)}" required></label><label>${t('endDate')}<input name="end_date" type="date" min="${new Date().toISOString().slice(0, 10)}" required></label></div><label>${t('message')}<textarea name="message" maxlength="500" rows="3"></textarea></label><p class="form-error" role="alert"></p><button class="button primary" type="submit">${t('sendRequest')}</button></form>`);
+      const onSite = item.format === 'on_site';
+      const campus = item.channel === 'campus';
+      const firstDay = campus ? campusTime().date : new Date().toISOString().slice(0, 10);
+      openDialog(`<div class="dialog-heading"><h2 id="dialog-title">${t(onSite ? 'bookVisit' : 'bookItem')}</h2><p>${e(itemTitle(item.title))}</p></div>
+        <form id="booking-form" class="stack-form" data-id="${id}" data-onsite="${onSite}">
+          <p>${t(onSite ? 'visitRule' : campus ? 'campusDateRule' : 'dateRule', { count: item.max_days })}</p>
+          ${campus ? `<p>${t('stockSelected')}</p><p>${t('location')}: ${e(localized(item, 'location'))}${item.room ? ' · ' + e(item.room) : onSite ? ' · ' + t('roomPending') : ''}</p>` : ''}
+          <div class="form-row"><label>${t(onSite ? 'visitDate' : 'startDate')}<input name="start_date" type="date" min="${firstDay}" required></label>
+          ${onSite ? '' : `<label>${t('endDate')}<input name="end_date" type="date" min="${firstDay}" required></label>`}</div>
+          ${onSite ? `<div class="form-row"><label>${t('visitStart')}<input name="start_time" type="time" required></label><label>${t('visitEnd')}<input name="end_time" type="time" required></label></div>` : ''}
+          <label>${t('message')}<textarea name="message" maxlength="500" rows="3"></textarea></label><p class="form-error" role="alert"></p><button class="button primary" type="submit">${t('sendRequest')}</button></form>`);
       return true;
     }
     if (name === 'booking-detail') { await bookingDetail(id); return true; }
@@ -157,6 +171,7 @@ export function createLendingUI({ state, escape, button, openDialog, closeDialog
       const body = Object.fromEntries(new FormData(form));
       if (form.id === 'booking-form') {
         body.item_id = Number(form.dataset.id);
+        if (form.dataset.onsite === 'true') body.end_date = body.start_date;
         await api('/api/bookings', { method: 'POST', body });
         closeDialog();
         if (location.hash !== '#bookings') location.hash = 'bookings'; else render();
