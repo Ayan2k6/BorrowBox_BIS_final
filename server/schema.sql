@@ -158,3 +158,20 @@ CREATE TABLE IF NOT EXISTS campus_visits (
 CREATE TABLE IF NOT EXISTS campus_giveaways (
   item_id INTEGER PRIMARY KEY REFERENCES campus_stock(item_id) ON DELETE CASCADE
 );
+
+-- Larger consumable batches are additive: never rebuild the existing stock/allocation tables.
+CREATE TABLE IF NOT EXISTS campus_giveaway_quantities (
+  item_id INTEGER PRIMARY KEY REFERENCES campus_giveaways(item_id) ON DELETE CASCADE,
+  quantity INTEGER NOT NULL CHECK (quantity BETWEEN 501 AND 10000)
+);
+
+CREATE TABLE IF NOT EXISTS campus_extra_allocations (
+  booking_id INTEGER PRIMARY KEY REFERENCES bookings(id) ON DELETE RESTRICT,
+  unit_number INTEGER NOT NULL CHECK (unit_number BETWEEN 501 AND 10000)
+);
+
+CREATE VIEW IF NOT EXISTS campus_all_allocations AS
+  SELECT booking_id, unit_number FROM campus_allocations
+  UNION ALL
+  SELECT booking_id, unit_number FROM campus_extra_allocations;
+

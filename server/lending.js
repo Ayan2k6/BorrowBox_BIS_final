@@ -9,7 +9,7 @@ const joinedBooking = `SELECT b.*, i.title AS item_title, i.translations_json AS
   EXISTS(SELECT 1 FROM reviews r WHERE r.booking_id = b.id) AS reviewed
   FROM bookings b JOIN items i ON i.id = b.item_id
   JOIN users u ON u.id = b.borrower_id JOIN users o ON o.id = i.owner_id JOIN locations l ON l.id = i.location_id
-  LEFT JOIN campus_stock cs ON cs.item_id = i.id LEFT JOIN campus_allocations a ON a.booking_id = b.id
+  LEFT JOIN campus_stock cs ON cs.item_id = i.id LEFT JOIN campus_all_allocations a ON a.booking_id = b.id
   LEFT JOIN campus_visits v ON v.booking_id = b.id`;
 const manages = (user, row) => row.channel === 'campus' ? user.role === 'admin' : user.id === row.owner_id;
 
@@ -260,3 +260,4 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
   }
   return false;
 }
+
