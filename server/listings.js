@@ -46,7 +46,7 @@ export async function listingReviews({ db, req, res, path, method, user, signedI
   if (user.role !== 'admin') throw new HttpError(403, 'admin_required');
 
   if (!route[1] && method === 'GET') {
-    const requests = await db.prepare(`SELECT i.id, i.title, i.description, i.condition, i.max_days,
+    const requests = await db.prepare(`SELECT i.id, i.title, i.description, i.translations_json, i.condition, i.max_days,
         u.name AS owner_name, l.name_en AS location_en, l.name_ru AS location_ru,
         c.name_en AS category_en, c.name_ru AS category_ru, p.id AS photo_id, s.revision
       FROM listing_publication s JOIN items i ON i.id = s.item_id

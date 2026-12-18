@@ -2,7 +2,7 @@ import { HttpError, positiveId, readJson, sendJson, text, parsePhoto } from './h
 import { availableUnit, assignUnit, campusNow, checkUnitAtPickup, saveStock, stockColumns, stockInput, visitInput } from './inventory.js';
 
 export const today = () => new Date().toISOString().slice(0, 10);
-const joinedBooking = `SELECT b.*, i.title AS item_title, i.owner_id, u.name AS borrower_name,
+const joinedBooking = `SELECT b.*, i.title AS item_title, i.translations_json AS item_translations_json, i.owner_id, u.name AS borrower_name,
   CASE WHEN cs.item_id IS NULL THEN o.name ELSE 'KBTU' END AS owner_name,
   CASE WHEN cs.item_id IS NULL THEN 'student' ELSE 'campus' END AS channel,
   a.unit_number, v.start_time, v.end_time, cs.room, l.name_ru AS location_ru, l.name_en AS location_en,
@@ -160,7 +160,7 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
   if (path === '/api/notifications' && method === 'GET') {
     signedIn(user);
     sendJson(res, 200, {
-      notifications: (await db.prepare(`SELECT n.*, i.title AS item_title FROM notifications n
+      notifications: (await db.prepare(`SELECT n.*, i.title AS item_title, i.translations_json AS item_translations_json FROM notifications n
         JOIN bookings b ON b.id = n.booking_id JOIN items i ON i.id = b.item_id
         WHERE n.recipient_id = ? ORDER BY n.id DESC LIMIT 200`).all(user.id)),
       unread: (await db.prepare('SELECT count(*) AS count FROM notifications WHERE recipient_id = ? AND is_read = 0').get(user.id)).count,
@@ -209,7 +209,7 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
         const input = await itemInput(db, { ...existing, ...body,
           condition: (stock?.condition ?? requestedCondition) === 'new' ? 'like_new' : stock?.condition ?? requestedCondition,
           max_days: stock?.format === 'on_site' ? 1 : body.max_days ?? existing?.max_days,
-          active: body.active });
+          active: body.active }, existing);
         if (!campus && requestedCondition === 'new') throw new HttpError(400, 'invalid_fields');
         if (!(await db.prepare('SELECT id FROM users WHERE id = ?').get(ownerId))) throw new HttpError(400, 'invalid_fields');
         if (existing && ownerId !== existing.owner_id && (await db.prepare('SELECT id FROM bookings WHERE item_id = ?').get(id))) throw new HttpError(409, 'item_has_history');
@@ -218,11 +218,11 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
         if (publication?.status === 'pending') throw new HttpError(409, 'listing_needs_review');
         const photo = body.imageData === undefined ? undefined : parsePhoto(body.imageData);
         let resultId = id;
-        if (id) (await db.prepare(`UPDATE items SET owner_id = ?, title = ?, description = ?, category_id = ?, location_id = ?,
+        if (id) (await db.prepare(`UPDATE items SET owner_id = ?, title = ?, description = ?, translations_json = ?, category_id = ?, location_id = ?,
           condition = ?, max_days = ?, active = ?, updated_at = datetime('now') WHERE id = ?`)
-          .run(ownerId, input.title, input.description, input.category_id, input.location_id, input.condition, input.max_days, active, id));
-        else resultId = Number((await db.prepare(`INSERT INTO items (owner_id, title, description, category_id, location_id, condition, max_days, active)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(ownerId, input.title, input.description, input.category_id, input.location_id, input.condition, input.max_days, active)).lastInsertRowid);
+          .run(ownerId, input.title, input.description, input.translations_json, input.category_id, input.location_id, input.condition, input.max_days, active, id));
+        else resultId = Number((await db.prepare(`INSERT INTO items (owner_id, title, description, translations_json, category_id, location_id, condition, max_days, active)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(ownerId, input.title, input.description, input.translations_json, input.category_id, input.location_id, input.condition, input.max_days, active)).lastInsertRowid);
         if (!id) await db.prepare("INSERT INTO listing_publication (item_id, channel, status) VALUES (?, ?, 'approved')").run(resultId, campus ? 'campus' : 'student');
         if (stock) await saveStock(db, resultId, stock);
         if (photo !== undefined) {

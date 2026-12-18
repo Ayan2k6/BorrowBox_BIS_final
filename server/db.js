@@ -1,10 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { database } from './storage.js';
+import { dombra } from './translations.js';
 
 export async function openDatabase(filename, options = {}) {
   const db = database({ filename, ...options });
   try {
     await db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+    await db.transaction(async () => {
+      const columns = await db.prepare('PRAGMA table_info(items)').all();
+      if (!columns.some(column => column.name === 'translations_json')) {
+        await db.exec("ALTER TABLE items ADD COLUMN translations_json TEXT NOT NULL DEFAULT '{}'");
+      }
+      // Proofread the previously published dombra, preserving the original, photos, stock and history.
+      await db.prepare("UPDATE items SET translations_json = ? WHERE title = ? AND description = ? AND translations_json = '{}' AND id IN (SELECT item_id FROM listing_publication WHERE channel = 'campus')")
+        .run(JSON.stringify(dombra.translations), dombra.title, dombra.description);
+    });
     // Turso does not allow writes to SQLite header pragmas. The DDL is idempotent.
     if (!options.url) await db.exec('PRAGMA user_version = 2');
   }

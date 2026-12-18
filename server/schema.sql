@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS items (
   location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE RESTRICT,
   title TEXT NOT NULL,
   description TEXT NOT NULL,
+  translations_json TEXT NOT NULL DEFAULT '{}',
   condition TEXT NOT NULL CHECK (condition IN ('like_new', 'good', 'used')),
   max_days INTEGER NOT NULL CHECK (max_days BETWEEN 1 AND 30),
   active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
