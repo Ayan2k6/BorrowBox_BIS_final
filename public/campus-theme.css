@@ -1,0 +1,163 @@
+/* Ortaq Söre — dark campus palette, with its own catalogue layout.
+   University mark: downloaded from the official KBTU website (kbtu.edu.kz). */
+:root {
+  color-scheme: dark;
+  --ink: #f1f3fb;
+  --muted: #b0b9cf;
+  --green: #a5c4ff;
+  --green-dark: #c6d8ff;
+  --lime: #b7d5ff;
+  --paper: #181f35;
+  --line: #343c57;
+  --white: #20263f;
+  --surface-deep: #15162b;
+  --surface-soft: #252d48;
+  --accent: #416bc7;
+  --accent-hover: #507cdb;
+  --accent-border: #658cde;
+  --success: #85e1ae;
+  --danger: #ff9f9f;
+}
+body {
+  background: radial-gradient(ellipse at 78% 0, #243251 0, transparent 540px), var(--paper);
+  color: var(--ink);
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+:where(button,a):focus-visible { outline: 3px solid #92b5ff; outline-offset: 4px; }
+input:focus, select:focus, textarea:focus { border-color: #87adf7; outline: 3px solid #618edb40; }
+input::placeholder, textarea::placeholder { color: #a5aec5; opacity: 1; }
+select option { background: var(--surface-deep); color: var(--ink); }
+.site-header { background: #15162bf7; border-bottom-color: #343650; backdrop-filter: blur(10px); }
+.header-inner { gap: clamp(14px, 1.8vw, 26px); padding-top: 12px; padding-bottom: 12px; }
+.brand { gap: 12px; letter-spacing: -.65px; font-size: 23px; }
+.brand small { color: var(--muted); font-size: 10px; line-height: 1.2; letter-spacing: 0; }
+.brand-mark {
+  display: block; flex: 0 0 auto; width: 56px; height: 40px; overflow: hidden;
+  border-right: 1px solid #515775; padding-right: 5px; box-sizing: content-box;
+}
+.kbtu-logo {
+  display: block; width: auto; max-width: none;
+  filter: grayscale(1) invert(1) contrast(4) brightness(1.4);
+  mix-blend-mode: screen;
+}
+.brand-mark .kbtu-logo { height: 40px; }
+.header-inner > nav { scrollbar-width: thin; scrollbar-color: #4d5572 transparent; gap: clamp(13px, 1.45vw, 23px); }
+.nav-link { color: #b9c1d8; font-size: 13px; }
+.nav-link:hover, .nav-link.selected { color: #fff; }
+.nav-link.selected:after { width: 25px; background: #93b6ff; }
+.language-select select { color: #d0d7eb; }
+.account-menu summary { color: var(--ink); }
+.account-links { background: var(--surface-deep); border-color: var(--line); box-shadow: 0 16px 40px #080d2099; }
+.account-links a, .account-links button { color: var(--ink); }
+.account-links a:hover, .account-links a[aria-current], .account-links button:hover,
+.button.ghost:hover { background: #2c3655; }
+.button { border-radius: 9px; }
+.button.primary, .category-tab.active, .skip-link { background: var(--accent); border-color: var(--accent-border); color: #fff; }
+.button.primary:hover, .button.primary:focus-visible { background: var(--accent-hover); }
+.button.secondary { background: var(--surface-soft); color: #d5e2ff; border-color: #4a5679; }
+.button.secondary:hover, .category-tab:hover:not(.active) { background: #313e60; }
+.button.ghost { color: var(--ink); }
+.text-button { color: var(--green); }
+.hero h1, .section-heading h2, .about-page>h1, .sign-in-prompt h1,
+.dialog-heading h2, .detail-copy h2, .wish-heading h1, .wishlist-page h2 {
+  font-family: "Segoe UI", Arial, sans-serif; font-weight: 650; letter-spacing: -.035em;
+}
+.campus-hero h1 { font-size: clamp(2.6rem, 4.1vw, 4.4rem); line-height: 1.08; }
+.hero-description { color: #bac4dc; }
+.eyebrow, .section-kicker { color: #a5c4ff; }
+.dot { background: #84a8ff; }
+.campus-free { color: #a5c4ff; }
+.campus-showcase { background: #14192d; border: 1px solid #394661; padding: 13px; box-shadow: 0 20px 55px #0c10264d; }
+.showcase-photo { background: #222c47; border-color: #3e4b68; }
+.showcase-photo img { background: #dce4f0; }
+.showcase-photo figcaption { color: var(--ink); }
+.campus-steps, .sharing-note, .community-note, .wish-hint, .detail-care, .upload-label, .facet-chip {
+  background: #202940; border: 1px solid var(--line);
+}
+.campus-steps article > .icon, .sharing-note > .icon, .detail-facts .icon, .sign-in-prompt > .icon, .empty-state > .icon { color: #92b7ff; }
+.sharing-note h4 { font: 650 15px/1.4 "Segoe UI", Arial, sans-serif; }
+.sharing-note p { color: var(--muted); }
+.section-heading h2 { font-size: clamp(1.65rem, 3vw, 2.2rem); }
+.search-form { background: #20263e; border-color: var(--line); box-shadow: none; }
+.search-form>.icon { color: #a9b6d2; }
+.search-form:focus-within { border-color: #89adf8; box-shadow: 0 0 0 3px #5c84d13b; }
+.category-tab { border-color: #3e4765; color: #c0cbe3; }
+.filter-panel select, .stack-form input, .stack-form select, .stack-form textarea {
+  background: #151a2d; border-color: #46516f; color: var(--ink);
+}
+.stack-form input:disabled { background: #283047; color: #bac4d8; }
+.results-toolbar label, .results-toolbar select, .card-category, .card-location, .card-bottom { color: var(--muted); }
+.card-category>span { color: #edc287; }
+.item-card, .booking-card, .wish-card { background: var(--white); border: 1px solid var(--line); }
+.item-card:hover { box-shadow: 0 12px 28px #0c10265c; border-color: #536483; }
+.card-image, .art-study, .art-electronics, .art-tools, .art-outdoors, .art-hobbies { background: #dce4ee; }
+.card-image { border-bottom: 1px solid #4a5676; }
+.save-button { background: #19213be8; color: #e3edff; border-color: #556482; }
+.save-button:hover, .save-button.is-saved { background: #385889; color: #fff; }
+.condition-pill { background: #19213be8; color: #f0f3fc; }
+.condition-pill.static { background: #303b58; color: #d5e2ff; }
+.card-bottom { border-top-color: var(--line); }
+.free-text, .stock-line strong { color: var(--success); }
+.facet-chip { color: #c2d5ff; }
+.empty-state { border-color: #4c5875; }
+.site-footer { align-items: flex-start; border-top-color: #495470; }
+.footer-identity { min-width: 0; }
+.footer-university { width: min(210px, 100%); margin: 0 0 13px; }
+.footer-university .kbtu-logo { max-width: 100%; width: 100%; height: auto; mix-blend-mode: screen; }
+.footer-brand { color: var(--ink); }
+.site-footer p, .footer-end small { color: var(--muted); }
+.footer-end>a { color: var(--green); }
+.steps article>span { color: #a5c4ff; }
+dialog { background: #20263e; border-color: #4b5675; box-shadow: 0 30px 90px #080b19b0; }
+dialog::backdrop { background: #0e1224b8; backdrop-filter: blur(5px); }
+.dialog-close { color: #e5ebf9; background: #303954; border: 1px solid #495574; }
+.dialog-brand, .avatar { background: #2c3961; color: var(--green); }
+.form-error, .logout-button { color: var(--danger); }
+.upload-label { border-style: dashed; }
+.photo-preview { background: #dce4ee; }
+.free-pill { background: #293c47; color: #9fe5b7; }
+.detail-art { align-self: start; min-height: 0; height: 335px; margin: 14px 0 14px 14px; border-radius: 11px; }
+.detail-art img { max-height: 100%; }
+.detail-copy h2 { font-size: 28px; }
+.detail-copy .item-description { overflow-wrap: anywhere; }
+.toast { background: #344e8a; box-shadow: 0 10px 25px #0b102b90; color: #fff; }
+.booking-card { box-shadow: 0 5px 16px #0c102623; }
+.status-badge { background: #303a52; color: #d3ddee; }
+.status-approved, .status-returned { background: #24483b; color: #9de5b9; }
+.status-borrowed { background: #2b426b; color: #c2d8ff; }
+.status-pending { background: #4e412b; color: #ffe29a; }
+.status-rejected, .status-cancelled { background: #50323c; color: #ffc0c5; }
+.notification-unread { border-left-color: #94b6ff; }
+.status-history span, .admin-table small, .muted, .wish-copy p, .wish-actions>span { color: var(--muted); }
+.admin-table { background: #1d243b; border-collapse: separate; border-spacing: 0; border-radius: 10px; }
+.admin-table th { background: #28324d; color: #d0d9f0; }
+.admin-table th, .admin-table td, .item-lending, .review { border-color: var(--line); }
+.danger { background: #482e3b; color: #ffc4ca; border-color: #744655; }
+.danger:hover { background: #593447; }
+.wish-copy .wish-venue { color: #c5d7ff; }
+.wish-tags span { background: #303b58; color: #cee0ff; }
+.support-demo img { background: #fff; padding: 8px; }
+@media (max-width: 850px) {
+  .header-inner { gap: 8px 14px; }
+  .header-inner > nav { gap: 19px; }
+}
+@media (max-width: 600px) {
+  .header-inner { padding-left: 12px; padding-right: 12px; }
+  .brand { font-size: 20px; gap: 8px; }
+  .brand small { display: none; }
+  .brand-mark { width: 43px; height: 31px; padding-right: 4px; }
+  .brand-mark .kbtu-logo { height: 31px; }
+  .header-actions { gap: 5px; }
+  .header-actions .lend-button { max-width: 117px; }
+  .campus-hero h1 { font-size: clamp(2.1rem, 9vw, 3.25rem); }
+  .filter-panel { background: #202940; }
+  .detail-art { height: 208px; margin: 10px; }
+  .footer-university { width: 180px; }
+}
+@media (max-width: 395px) {
+  .header-inner { gap: 8px 6px; }
+  .brand { gap: 6px; font-size: 19px; }
+  .brand-mark { width: 34px; height: 25px; padding-right: 3px; }
+  .brand-mark .kbtu-logo { height: 25px; }
+  .header-actions .lend-button { max-width: 100px; }
+}
