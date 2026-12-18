@@ -314,6 +314,68 @@ for (const [lang, copy] of Object.entries(translationMessages)) {
   Object.assign(messages[lang].errors, errors);
 }
 
+const giveawayMessages = {
+  "kk": {
+    "giveawayCatalog": "Тегін алу",
+    "giveawayCatalogText": "Қалам, дәптер және басқа да оқу құралдарын тегін алыңыз. Оларды қайтарудың қажеті жоқ.",
+    "formatGiveaway": "Қайтарусыз алу",
+    "claimItem": "Алуға өтінім беру",
+    "confirmClaim": "Берілгенін растау",
+    "collected": "Берілді",
+    "notice_collected": "Заттың берілгені расталды",
+    "giveawayRule": "Бір дананы алу үшін өтінім беріңіз. Әкімші мақұлдағаннан кейін затты көрсетілген жерден алыңыз. Оны қайтарудың қажеті жоқ.",
+    "giveawayPickupHint": "Затты студентке бергеннен кейін берілгенін растаңыз. Оны қайтарудың қажеті жоқ.",
+    "giveawayUnavailable": "Қазір бос дана жоқ.",
+    "giveawayStockHint": "Партиядағы жалпы санды, соның ішінде бұрын берілген даналарды көрсетіңіз. Қорды толықтырғанда жалпы санды көбейтіңіз.",
+    "errors": {
+      "giveaway_empty": "Қазір алуға болатын дана жоқ.",
+      "giveaway_pending": "Бұл затқа белсенді өтініміңіз бар.",
+      "stock_history": "Заттың берілу тарихы бар болғандықтан, пайдалану тәсілін өзгерту мүмкін емес. Жаңа жазба қосыңыз."
+    }
+  },
+  "en": {
+    "giveawayCatalog": "Free supplies",
+    "giveawayCatalogText": "Collect pens, notebooks and other study supplies for free. No return is required.",
+    "formatGiveaway": "Keep for free",
+    "claimItem": "Request an item",
+    "confirmClaim": "Confirm collection",
+    "collected": "Collected",
+    "notice_collected": "Collection confirmed",
+    "giveawayRule": "Request one item. Once approved by the administrator, collect it at the listed location. You do not need to return it.",
+    "giveawayPickupHint": "Confirm collection after handing the item to the student. It does not need to be returned.",
+    "giveawayUnavailable": "No copies are available right now.",
+    "giveawayStockHint": "Enter the total batch size, including copies already collected. To restock, increase the total.",
+    "errors": {
+      "giveaway_empty": "No copies are available to collect.",
+      "giveaway_pending": "You already have an active request for this item.",
+      "stock_history": "This item's history prevents changing its usage type. Create a new listing."
+    }
+  },
+  "ru": {
+    "giveawayCatalog": "Забрать бесплатно",
+    "giveawayCatalogText": "Получайте ручки, тетради и другие учебные принадлежности бесплатно. Возвращать их не нужно.",
+    "formatGiveaway": "Забрать без возврата",
+    "claimItem": "Запросить предмет",
+    "confirmClaim": "Подтвердить выдачу",
+    "collected": "Выдано",
+    "notice_collected": "Выдача без возврата подтверждена",
+    "giveawayRule": "Подайте заявку на один экземпляр. После подтверждения администратором заберите его в указанном месте. Возвращать предмет не нужно.",
+    "giveawayPickupHint": "Подтвердите выдачу после передачи предмета студенту. Возврат не требуется.",
+    "giveawayUnavailable": "Свободных экземпляров сейчас нет.",
+    "giveawayStockHint": "Укажите общий размер партии, включая уже выданные экземпляры. При пополнении увеличьте общее количество.",
+    "errors": {
+      "giveaway_empty": "Свободных экземпляров для выдачи нет.",
+      "giveaway_pending": "У вас уже есть активная заявка на этот предмет.",
+      "stock_history": "Нельзя изменить формат использования предмета с историей выдачи. Создайте новое объявление."
+    }
+  }
+};
+for (const [lang, copy] of Object.entries(giveawayMessages)) {
+  const { errors, ...labels } = copy;
+  Object.assign(messages[lang], labels);
+  Object.assign(messages[lang].errors, errors);
+}
+
 const languageKey = 'ortaq_sore_language';
 const selectedLanguage = localStorage.getItem(languageKey) ?? localStorage.getItem('borrowbox_language');
 export let language = languages.includes(selectedLanguage) ? selectedLanguage : 'kk';

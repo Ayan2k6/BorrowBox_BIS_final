@@ -35,7 +35,7 @@ function header() {
   return `<header class="site-header"><div class="header-inner">
     <a class="brand" href="#campus" aria-label="Ortaq Söre"><span class="brand-mark" aria-hidden="true"><img class="kbtu-logo" src="/assets/kbtu-mark.png" alt=""></span><span>Ortaq<span class="brand-light"> Söre</span><small>${t('tagline')}</small></span></a>
     <nav aria-label="${t('mainNav')}">
-      ${[['campus', 'campusCatalog'], ['explore', 'studentCatalog'], ...(state.user ? [['bookings', 'bookings']] : []), ['wishlist', 'wishlist'], ['support', 'support'], ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
+      ${[['campus', 'campusCatalog'], ['giveaways', 'giveawayCatalog'], ['explore', 'studentCatalog'], ...(state.user ? [['bookings', 'bookings']] : []), ['wishlist', 'wishlist'], ['support', 'support'], ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
     </nav>
     <div class="header-actions"><label class="language-select"><span class="sr-only">${t('language')}</span><select id="language" aria-label="${t('language')}">${languages.map(code => option(code, languageLabels[code], language)).join('')}</select></label>
       <details class="account-menu"><summary class="button ghost account">${icon('user')}<span>${escape(state.user?.name.split(' ')[0] || t('accountMenu'))}</span><span id="notification-count"></span></summary><div class="account-links">
@@ -76,15 +76,15 @@ function filters() {
   return `<aside class="filter-panel"><h3>${icon('sliders')}${t('filters')}</h3>
     <label for="location-filter">${t('location')}</label><select id="location-filter" data-filter="location">${option('', t('allLocations'), state.location)}${state.meta.locations.map(row => option(row.id, localized(row), state.location)).join('')}</select>
     <label for="condition-filter">${t('condition')}</label><select id="condition-filter" data-filter="condition">${option('', t('allConditions'), state.condition)}${state.meta.conditions.filter(value => state.view !== 'explore' || value !== 'new').map(value => option(value, t(value), state.condition)).join('')}</select>
-    ${state.view === 'campus' ? `<label for="format-filter">${t('stockFormat')}</label><select id="format-filter" data-filter="format">${option('', t('allFormats'), state.format)}${option('loan', t('formatLoan'), state.format)}${option('on_site', t('formatOnSite'), state.format)}</select>` : ''}
+    ${state.view === 'campus' ? `<label for="format-filter">${t('stockFormat')}</label><select id="format-filter" data-filter="format">${option('', t('allFormats'), state.format)}${option('loan', t('formatLoan'), state.format)}${option('on_site', t('formatOnSite'), state.format)}${option('giveaway', t('formatGiveaway'), state.format)}</select>` : ''}
     ${button(t('reset'), 'reset', 'text-button reset-button')}
     <div class="sharing-note">${icon('leaf')}<h4>${t('heroNote')}</h4><p>${t('footerText')}</p></div></aside>`;
 }
 
 function catalog() {
   const scope = state.view;
-  const title = scope === 'mine' ? 'mineTitle' : scope === 'saved' ? 'savedTitle' : scope === 'campus' ? 'campusCatalog' : 'studentCatalog';
-  const subtitle = scope === 'mine' ? 'mineText' : scope === 'saved' ? 'savedText' : scope === 'campus' ? 'campusCatalogText' : 'studentCatalogText';
+  const title = scope === 'mine' ? 'mineTitle' : scope === 'saved' ? 'savedTitle' : scope === 'campus' ? 'campusCatalog' : scope === 'giveaways' ? 'giveawayCatalog' : 'studentCatalog';
+  const subtitle = scope === 'mine' ? 'mineText' : scope === 'saved' ? 'savedText' : scope === 'campus' ? 'campusCatalogText' : scope === 'giveaways' ? 'giveawayCatalogText' : 'studentCatalogText';
   return `${scope === 'campus' ? hero() : ''}<section id="collection" class="collection ${scope !== 'campus' ? 'inner-collection' : ''}">
     <div class="section-heading"><div><p class="eyebrow section-kicker">ORTAQ SÖRE / ${t('collectionLabel')}</p><h2>${t(title)}</h2><p>${t(subtitle)}</p></div>${scope === 'mine' ? button(`${icon('plus')}${t('lend')}`, 'new', 'button primary') : ''}</div>
     ${scope === 'campus' && state.heroItems.some(item => item.title.startsWith('Пример · ')) ? `<p class="sample-notice">${t('sampleStock')}</p>` : ''}
@@ -104,7 +104,7 @@ function card(item) {
     ${button(icon('heart', item.saved ? 'filled' : ''), 'favorite', `save-button ${item.saved ? 'is-saved' : ''}`, `data-id="${item.id}" aria-label="${attr(t(item.saved ? 'unsave' : 'save'))}" aria-pressed="${item.saved}"`)}
     <span class="condition-pill">${t(item.condition)}</span></div><div class="card-body"><div class="card-category">${escape(categoryName(item))}${publication !== 'approved' ? `<span>${t('listing_' + publication)}</span>` : !item.active ? `<span>${t('paused')}</span>` : ''}</div>
     <h3><a href="#item-${item.id}" data-action="detail" data-id="${item.id}">${escape(title)}</a></h3><p class="card-location">${icon('pin')}${escape(locationName(item))}</p>
-    ${item.channel === 'campus' ? `<div class="stock-line"><span>${t('stockTotal', { count: item.quantity })}</span><strong>${t('stockAvailable', { count: item.available_now ?? 0 })}</strong></div>` : ''}<div class="card-bottom"><span class="free-text">${t('free')}</span><span>${item.format === 'on_site' ? t('formatOnSite') : t('days', { count: item.max_days })}</span></div>
+    ${item.channel === 'campus' ? `<div class="stock-line"><span>${t('stockTotal', { count: item.quantity })}</span><strong>${t('stockAvailable', { count: item.available_now ?? 0 })}</strong></div>` : ''}<div class="card-bottom"><span class="free-text">${t('free')}</span><span>${item.format === 'giveaway' ? t('formatGiveaway') : item.format === 'on_site' ? t('formatOnSite') : t('days', { count: item.max_days })}</span></div>
     ${state.view === 'mine' && item.channel !== 'campus' ? `${item.publication_reason ? `<p class="muted">${escape(item.publication_reason)}</p>` : ''}<div class="owner-controls">${button(t('edit'), 'edit', 'text-button', `data-id="${item.id}"`)}${publication === 'approved' ? button(t(item.active ? 'pause' : 'restore'), 'toggle-active', 'text-button', `data-id="${item.id}"`) : ''}</div>` : ''}</div></article>`;
 }
 
@@ -125,8 +125,9 @@ async function loadItems() {
   if (!target) return;
   target.setAttribute('aria-busy', 'true');
   const params = new URLSearchParams({ lang: language });
-  if (scope === 'campus' || scope === 'explore') params.set('channel', scope === 'campus' ? 'campus' : 'student');
+  if (['campus', 'giveaways', 'explore'].includes(scope)) params.set('channel', scope === 'explore' ? 'student' : 'campus');
   for (const key of ['q', 'category', 'location', 'condition', 'format', 'sort', 'page']) if (state[key]) params.set(key, state[key]);
+  if (scope === 'giveaways') params.set('format', 'giveaway');
   const endpoint = scope === 'mine' ? '/api/my/items' : scope === 'saved' ? '/api/favorites' : '/api/items';
   try {
     const [data, facets] = await Promise.all([api(`${endpoint}?${params}`), api(`/api/search?q=${encodeURIComponent(state.q)}`)]);
@@ -215,7 +216,7 @@ function profileDialog() {
 function itemDialog(item = null, admin = false) {
   if (!state.user) return authDialog();
   const campus = admin && (!item || item.channel === 'campus');
-  const value = item || { category_id: '', location_id: '', condition: campus ? 'new' : 'good', max_days: 3, quantity: 1, format: 'loan', room: '' };
+  const value = item || { category_id: '', location_id: '', condition: campus ? 'new' : 'good', max_days: 3, quantity: 1, format: campus && state.view === 'giveaways' ? 'giveaway' : 'loan', room: '' };
   openDialog(`<div class="dialog-heading"><p class="eyebrow">ORTAQ SÖRE / ${t(campus ? 'collectionLabel' : 'shareLabel')}</p><h2 id="dialog-title">${t(campus ? (item ? 'adminEdit' : 'adminNewEquipment') : item ? 'editItem' : 'newItem')}</h2><p>${t(admin ? 'campusCatalogText' : 'listingReviewHelp')}</p></div>
     <form id="item-form" class="stack-form" novalidate data-id="${item?.id || ''}" data-admin="${admin}"><label>${t('title')}<input name="title" value="${attr(value.title || '')}" placeholder="${t('titlePlaceholder')}" maxlength="90" required></label>
     <label>${t('description')}<textarea name="description" rows="4" minlength="15" maxlength="1500" placeholder="${t('descriptionPlaceholder')}" required>${escape(value.description || '')}</textarea></label>
@@ -223,8 +224,8 @@ function itemDialog(item = null, admin = false) {
     <div class="form-row"><label>${t('category')}<select name="category_id" required>${option('', t('chooseCategory'), value.category_id)}${state.meta.categories.map(row => option(row.id, localized(row), value.category_id)).join('')}</select></label>
     <label>${t('location')}<select name="location_id" required>${option('', t('chooseLocation'), value.location_id)}${state.meta.locations.map(row => option(row.id, localized(row), value.location_id)).join('')}</select></label></div>
     <div class="form-row"><label>${t('condition')}<select name="condition">${state.meta.conditions.filter(condition => campus || condition !== 'new').map(condition => option(condition, t(condition), value.condition)).join('')}</select></label>
-    <label>${t('maxDays')}<input name="max_days" type="number" min="1" max="30" value="${value.max_days}" required></label></div>
-    ${campus ? `<div class="form-row"><label>${t('stockQuantity')}<input name="quantity" type="number" min="1" max="500" value="${value.quantity || 1}" required></label><label>${t('stockFormat')}<select name="format">${option('loan', t('formatLoan'), value.format)}${option('on_site', t('formatOnSite'), value.format)}</select></label></div><label>${t('stockRoom')}<input name="room" maxlength="120" value="${attr(value.room || '')}" placeholder="${attr(t('roomPlaceholder'))}"><small>${t('roomHint')}</small></label>` : ''}
+    <label id="max-days-field" ${value.format === 'giveaway' ? 'hidden' : ''}>${t('maxDays')}<input name="max_days" type="number" min="1" max="30" value="${value.max_days}" required></label></div>
+    ${campus ? `<div class="form-row"><label>${t('stockQuantity')}<input name="quantity" type="number" min="1" max="500" value="${value.quantity || 1}" required></label><label>${t('stockFormat')}<select name="format">${option('loan', t('formatLoan'), value.format)}${option('on_site', t('formatOnSite'), value.format)}${option('giveaway', t('formatGiveaway'), value.format)}</select></label></div><small id="giveaway-stock-hint" ${value.format === 'giveaway' ? '' : 'hidden'}>${t('giveawayStockHint')}</small><label>${t('stockRoom')}<input name="room" maxlength="120" value="${attr(value.room || '')}" placeholder="${attr(t('roomPlaceholder'))}"><small>${t('roomHint')}</small></label>` : ''}
     <label class="upload-label">${t('photo')}<input name="photo" id="photo-input" type="file" accept="image/png,image/jpeg,image/webp"><small>${t(item?.photo_url ? 'replacePhoto' : 'photoHint')}</small></label>
     <img id="photo-preview" class="photo-preview ${item?.photo_url ? '' : 'hidden'}" src="${item?.photo_url || '/assets/box.svg'}" alt="${t('photo')}">
     <p class="form-error" role="alert"></p><div class="form-actions">${button(t('cancel'), 'close-dialog', 'button secondary')}<button type="submit" class="button primary">${t(admin ? (item ? 'saveChanges' : 'publish') : 'sendForReview')}</button></div></form>`, 'listing-dialog');
@@ -236,9 +237,9 @@ async function detailDialog(id) {
   const lendingContent = await lending.detail(item);
   openDialog(`<div class="detail-art art-${attr(item.category_slug)}"><img src="${attr(item.photo_url || `/assets/${item.art}.svg`)}" alt="${attr(itemTitle(item))}"></div>
     <div class="detail-copy"><p class="eyebrow">${escape(categoryName(item))}</p><h2 id="dialog-title">${escape(itemTitle(item))}</h2><div class="detail-pills"><span class="free-pill">${t('free')}</span><span class="condition-pill static">${t(item.condition)}</span></div>
-    <h3>${t('details')}</h3><p class="item-description">${escape(itemDescription(item))}</p><div class="detail-facts"><div>${icon('pin')}<span>${t('pickup')}<strong>${escape(locationName(item))}${item.room ? ` · ${escape(item.room)}` : item.format === 'on_site' ? ` · ${t('roomPending')}` : ''}</strong></span></div><div>${icon('clock')}<span>${t('lendingPeriod')}<strong>${item.format === 'on_site' ? t('formatOnSite') : t('days', { count: item.max_days })}</strong></span></div></div>
+    <h3>${t('details')}</h3><p class="item-description">${escape(itemDescription(item))}</p><div class="detail-facts"><div>${icon('pin')}<span>${t('pickup')}<strong>${escape(locationName(item))}${item.room ? ` · ${escape(item.room)}` : item.format === 'on_site' ? ` · ${t('roomPending')}` : ''}</strong></span></div><div>${icon('clock')}<span>${t(item.format === 'giveaway' ? 'stockFormat' : 'lendingPeriod')}<strong>${item.format === 'giveaway' ? t('formatGiveaway') : item.format === 'on_site' ? t('formatOnSite') : t('days', { count: item.max_days })}</strong></span></div></div>
     <div class="owner-line"><span class="avatar">${escape(item.owner_name.charAt(0))}</span><div><small>${t('owner')}</small><strong>${escape(item.owner_name)}</strong></div></div>
-    <div class="detail-care"><h3>${t('care')}</h3><p>${t('careText')}</p></div><div class="form-actions">${button(`${icon('heart', item.saved ? 'filled' : '')}${t(item.saved ? 'unsave' : 'save')}`, 'favorite', 'button secondary', `data-id="${item.id}" data-detail="true"`)}${state.user?.id === item.owner_id && item.channel !== 'campus' ? button(t('edit'), 'edit', 'button primary', `data-id="${item.id}"`) : ''}</div>${lendingContent}</div>`, 'detail-dialog');
+    <div class="detail-care"><h3>${t(item.format === 'giveaway' ? 'formatGiveaway' : 'care')}</h3><p>${t(item.format === 'giveaway' ? 'giveawayRule' : 'careText')}</p></div><div class="form-actions">${button(`${icon('heart', item.saved ? 'filled' : '')}${t(item.saved ? 'unsave' : 'save')}`, 'favorite', 'button secondary', `data-id="${item.id}" data-detail="true"`)}${state.user?.id === item.owner_id && item.channel !== 'campus' ? button(t('edit'), 'edit', 'button primary', `data-id="${item.id}"`) : ''}</div>${lendingContent}</div>`, 'detail-dialog');
 }
 
 async function favorite(id, inDetail) {
@@ -298,6 +299,13 @@ document.addEventListener('change', async event => {
   wishlist.change(event.target);
   if (event.target.id === 'language') { if (dialog.open) closeDialog(); setLanguage(event.target.value); document.querySelector('#toast').classList.remove('visible'); document.querySelector('#toast').textContent = ''; state.searchVersion++; render(); }
   if (event.target.dataset.filter) { state[event.target.dataset.filter] = event.target.value; state.page = 1; await loadItems(); }
+  if (event.target.name === 'format' && event.target.closest('#item-form')) {
+    const giveaway = event.target.value === 'giveaway';
+    const form = event.target.closest('#item-form');
+    form.querySelector('#max-days-field').hidden = giveaway;
+    form.querySelector('#giveaway-stock-hint').hidden = !giveaway;
+    if (giveaway) form.elements.max_days.value = 1;
+  }
   if (event.target.id === 'photo-input') {
     const file = event.target.files[0];
     const preview = document.querySelector('#photo-preview');
@@ -376,7 +384,7 @@ function navigate() {
   const route = location.hash.slice(1);
   if (['collection', 'main'].includes(route) && document.querySelector('#collection')) return;
   if (dialog.open) closeDialog();
-  const view = ['explore', 'campus', 'mine', 'saved', 'about', 'support', 'wishlist', 'bookings', 'notifications', 'admin'].includes(route) ? route : 'campus';
+  const view = ['explore', 'campus', 'giveaways', 'mine', 'saved', 'about', 'support', 'wishlist', 'bookings', 'notifications', 'admin'].includes(route) ? route : 'campus';
   state.searchVersion++;
   if (view !== state.view) resetFilters();
   state.view = view; render();
