@@ -85,6 +85,9 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
   catch (error) { await db.close(); throw error; }
   const attempts = new Map();
   const translationBudget = { day: '', chars: 0 };
+  const userTranslationBudget = new Map();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  const geminiModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
   const dummyHash = await hashPassword(randomUUID());
   const getItem = async (id, userId = 0) => {
     const row = (await db.prepare(`SELECT ${columns} ${joins} WHERE i.id = ?`).get(userId, id));
@@ -128,7 +131,14 @@ export async function createApp({ databasePath = ':memory:', databaseUrl, databa
         signedIn(user);
         const draft = await readJson(req);
         if (draft.consent !== true) throw new HttpError(400, 'translation_consent');
-        const translations = await translateDraft(draft, { budget: translationBudget });
+        // Bound anonymous-signup abuse and keep free service usage predictable.
+        const day = new Date().toISOString().slice(0, 10);
+        for (const [id, entry] of userTranslationBudget) if (entry.day !== day) userTranslationBudget.delete(id);
+        const entry = userTranslationBudget.get(user.id) || { day, count: 0 };
+        if (entry.count >= (user.role === 'admin' ? 40 : 5)) throw new HttpError(429, 'translation_limit');
+        entry.count++;
+        userTranslationBudget.set(user.id, entry);
+        const translations = await translateDraft(draft, { budget: translationBudget, geminiKey, geminiModel });
         return sendJson(res, 200, { translations });
       }
       if (await listingReviews({ db, req, res, path, method, user, signedIn, getItem })) return;
