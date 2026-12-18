@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server/app.js';
 import { today } from '../server/lending.js';
+import { hashPassword } from '../server/auth.js';
+import { randomUUID } from 'node:crypto';
 
 const itemInput = { title: 'Tripod for video', description: 'A sturdy tripod in a carry bag for student projects.', category_id: 2, location_id: 1, condition: 'good', max_days: 3 };
 const day = offset => new Date(Date.parse(today()) + offset * 86400000).toISOString().slice(0, 10);
@@ -30,8 +32,11 @@ async function start(t, databasePath = ':memory:') {
     };
   };
   const owner = client(), borrower = client(), stranger = client(), anonymous = client();
+  const fixturePassword = randomUUID();
+  const fixtureHash = await hashPassword(fixturePassword);
+  await db.prepare("UPDATE users SET password_hash = ? WHERE email IN ('ayan@borrowbox.test', 'insar@borrowbox.test', 'member@borrowbox.test')").run(fixtureHash);
   for (const [request, email] of [[owner, 'ayan@borrowbox.test'], [borrower, 'insar@borrowbox.test'], [stranger, 'member@borrowbox.test']]) {
-    assert.equal((await request('/api/auth/login', 'POST', { email, password: 'BorrowBox24!' })).status, 200);
+    assert.equal((await request('/api/auth/login', 'POST', { email, password: fixturePassword })).status, 200);
   }
   const book = async extra => {
     const result = await borrower('/api/bookings', 'POST', requestBody(extra));
@@ -146,7 +151,7 @@ test('pickup respects booked dates and approval revalidates dates and maximum pe
   await a.change(id, 'approved');
   assert.equal((await a.change(id, 'borrowed')).data.error, 'pickup_outside_dates');
   const another = await a.book({ start_date: day(3), end_date: day(5) });
-  await a.owner('/api/items/1', 'PATCH', { max_days: 1 });
+  await a.db.prepare('UPDATE items SET max_days = 1 WHERE id = 1').run();
   assert.equal((await a.change(another, 'approved')).data.error, 'invalid_dates');
   (await a.db.prepare('UPDATE bookings SET start_date = ?, end_date = ? WHERE id = ?').run(day(-2), day(-1), another));
   assert.equal((await a.change(another, 'approved')).status, 400);

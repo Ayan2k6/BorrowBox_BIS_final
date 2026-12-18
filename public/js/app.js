@@ -34,11 +34,11 @@ function header() {
   return `<header class="site-header"><div class="header-inner">
     <a class="brand" href="#explore" aria-label="Ortaq Söre">${icon('box')}<span>Ortaq<span class="brand-light"> Söre</span><small>${t('tagline')}</small></span></a>
     <nav aria-label="${t('mainNav')}">
-      ${[['explore', 'explore'], ['mine', 'mine'], ['saved', 'saved'], ...(state.user ? [['bookings', 'bookings'], ['notifications', 'notifications']] : []), ['wishlist', 'wishlist'], ['support', 'support'], ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
+      ${[['explore', 'studentCatalog'], ['campus', 'campusCatalog'], ['mine', 'mine'], ['saved', 'saved'], ...(state.user ? [['bookings', 'bookings'], ['notifications', 'notifications']] : []), ['wishlist', 'wishlist'], ['support', 'support'], ...(state.user?.role === 'admin' ? [['admin', 'admin']] : [])].map(([route, key]) => `<a href="#${route}" class="nav-link ${state.view === route ? 'selected' : ''}" ${state.view === route ? 'aria-current="page"' : ''}>${t(key)}${route === 'notifications' ? '<span id="notification-count"></span>' : ''}</a>`).join('')}
     </nav>
     <div class="header-actions"><label class="language-select"><span class="sr-only">${t('language')}</span><select id="language" aria-label="${t('language')}">${languages.map(code => option(code, languageLabels[code], language)).join('')}</select></label>
       ${state.user ? button(`${icon('user')}<span>${escape(state.user.name.split(' ')[0])}</span>`, 'profile', 'button ghost account') : button(t('login'), 'login', 'button ghost')}
-      ${button(`${icon('plus')}${t('lend')}`, 'new', 'button primary lend-button')}
+      ${button(`${icon('plus')}${t(state.user?.role === 'admin' ? 'campusAdd' : 'submitListing')}`, 'new', 'button primary lend-button')}
     </div>
   </div></header>`;
 }
@@ -51,7 +51,7 @@ function footer() {
 function hero() {
   return `<section class="hero" aria-labelledby="hero-title"><div class="hero-copy"><p class="eyebrow"><span class="dot"></span>${t('eyebrow')}</p>
     <h1 id="hero-title">${t('heroTitle')}</h1><p class="hero-description">${t('heroText')}</p>
-    <div class="hero-actions"><a class="button primary" href="#collection">${t('heroButton')}${icon('arrow')}</a><span>${icon('leaf')}${t('heroNote')}</span></div></div>
+    <div class="hero-actions"><a class="button primary" href="#collection">${t('studentCatalog')}${icon('arrow')}</a><a class="button secondary" href="#campus">${t('campusCatalog')}</a><span>${icon('leaf')}${t('heroNote')}</span></div></div>
     <div class="hero-art" aria-hidden="true"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div>
       <div class="floating-label">${icon('leaf')}${t('heroLabel')}</div><div class="hero-item-card"><div class="hero-item-image"><img src="/assets/tent.svg" alt=""></div><div><span class="tiny-label">ORTAQ SÖRE ${t('collectionLabel')}</span><h2>${t('heroCard')}</h2><p>${t('heroCardSub')}</p><span class="free-pill">${icon('check')}${t('free')}</span></div></div>
       <div class="little-card">${icon('box')}<span>${t('smallSlogan')}</span></div></div></section>`;
@@ -71,8 +71,8 @@ function filters() {
 
 function catalog() {
   const scope = state.view;
-  const title = scope === 'mine' ? 'mineTitle' : scope === 'saved' ? 'savedTitle' : 'collection';
-  const subtitle = scope === 'mine' ? 'mineText' : scope === 'saved' ? 'savedText' : 'collectionSub';
+  const title = scope === 'mine' ? 'mineTitle' : scope === 'saved' ? 'savedTitle' : scope === 'campus' ? 'campusCatalog' : 'studentCatalog';
+  const subtitle = scope === 'mine' ? 'mineText' : scope === 'saved' ? 'savedText' : scope === 'campus' ? 'campusCatalogText' : 'studentCatalogText';
   return `${scope === 'explore' ? hero() : ''}<section id="collection" class="collection ${scope !== 'explore' ? 'inner-collection' : ''}">
     <div class="section-heading"><div><p class="eyebrow section-kicker">ORTAQ SÖRE / ${scope === 'explore' ? t('collectionLabel') : t(scope).toLocaleUpperCase(language)}</p><h2>${t(title)}</h2><p>${t(subtitle)}</p></div>${scope === 'mine' ? button(`${icon('plus')}${t('lend')}`, 'new', 'button primary') : ''}</div>
     ${searchBar()}<div class="category-tabs" aria-label="${t('category')}">
@@ -86,12 +86,13 @@ function catalog() {
 function card(item) {
   const image = item.photo_url || `/assets/${item.art}.svg`;
   const title = itemTitle(item.title);
+  const publication = item.publication_status;
   return `<article class="item-card ${!item.active ? 'item-paused' : ''}"><div class="card-image art-${attr(item.category_slug)}"><a href="#item-${item.id}" data-action="detail" data-id="${item.id}" aria-label="${attr(`${t('view')}: ${title}`)}"><img src="${attr(image)}" alt="${attr(title)}" loading="lazy"></a>
     ${button(icon('heart', item.saved ? 'filled' : ''), 'favorite', `save-button ${item.saved ? 'is-saved' : ''}`, `data-id="${item.id}" aria-label="${attr(t(item.saved ? 'unsave' : 'save'))}" aria-pressed="${item.saved}"`)}
-    <span class="condition-pill">${t(item.condition)}</span></div><div class="card-body"><div class="card-category">${escape(categoryName(item))}${!item.active ? `<span>${t('paused')}</span>` : ''}</div>
+    <span class="condition-pill">${t(item.condition)}</span></div><div class="card-body"><div class="card-category">${escape(categoryName(item))}${publication !== 'approved' ? `<span>${t('listing_' + publication)}</span>` : !item.active ? `<span>${t('paused')}</span>` : ''}</div>
     <h3><a href="#item-${item.id}" data-action="detail" data-id="${item.id}">${escape(title)}</a></h3><p class="card-location">${icon('pin')}${escape(locationName(item))}</p>
     <div class="card-bottom"><span class="free-text">${t('free')}</span><span>${t('days', { count: item.max_days })}</span></div>
-    ${state.view === 'mine' ? `<div class="owner-controls">${button(t('edit'), 'edit', 'text-button', `data-id="${item.id}"`)}${button(t(item.active ? 'pause' : 'restore'), 'toggle-active', 'text-button', `data-id="${item.id}"`)}</div>` : ''}</div></article>`;
+    ${state.view === 'mine' && item.channel !== 'campus' ? `${item.publication_reason ? `<p class="muted">${escape(item.publication_reason)}</p>` : ''}<div class="owner-controls">${button(t('edit'), 'edit', 'text-button', `data-id="${item.id}"`)}${publication === 'approved' ? button(t(item.active ? 'pause' : 'restore'), 'toggle-active', 'text-button', `data-id="${item.id}"`) : ''}</div>` : ''}</div></article>`;
 }
 
 function renderItems() {
@@ -111,6 +112,7 @@ async function loadItems() {
   if (!target) return;
   target.setAttribute('aria-busy', 'true');
   const params = new URLSearchParams({ lang: language });
+  if (scope === 'campus' || scope === 'explore') params.set('channel', scope === 'campus' ? 'campus' : 'student');
   for (const key of ['q', 'category', 'location', 'condition', 'sort', 'page']) if (state[key]) params.set(key, state[key]);
   const endpoint = scope === 'mine' ? '/api/my/items' : scope === 'saved' ? '/api/favorites' : '/api/items';
   try {
@@ -200,8 +202,8 @@ function profileDialog() {
 function itemDialog(item = null, admin = false) {
   if (!state.user) return authDialog();
   const value = item || { category_id: '', location_id: '', condition: 'good', max_days: 3 };
-  openDialog(`<div class="dialog-heading"><p class="eyebrow">ORTAQ SÖRE / ${t('shareLabel')}</p><h2 id="dialog-title">${t(item ? 'editItem' : 'newItem')}</h2><p>${t('newItemText')}</p></div>
-    <form id="item-form" class="stack-form" novalidate data-id="${item?.id || ''}" data-admin="${admin}">${admin ? `<label>${t('adminOwner')}<select name="owner_id">${(state.adminUsers || []).map(row => option(row.id, row.name, value.owner_id || state.user.id)).join('')}</select></label>` : ''}<label>${t('title')}<input name="title" value="${attr(value.title || '')}" placeholder="${t('titlePlaceholder')}" maxlength="90" required></label>
+  openDialog(`<div class="dialog-heading"><p class="eyebrow">ORTAQ SÖRE / ${t('shareLabel')}</p><h2 id="dialog-title">${t(item ? 'editItem' : 'newItem')}</h2><p>${t(admin ? 'campusCatalogText' : 'listingReviewHelp')}</p></div>
+    <form id="item-form" class="stack-form" novalidate data-id="${item?.id || ''}" data-admin="${admin}"><label>${t('title')}<input name="title" value="${attr(value.title || '')}" placeholder="${t('titlePlaceholder')}" maxlength="90" required></label>
     <label>${t('description')}<textarea name="description" rows="4" minlength="15" maxlength="1500" placeholder="${t('descriptionPlaceholder')}" required>${escape(value.description || '')}</textarea></label>
     <div class="form-row"><label>${t('category')}<select name="category_id" required>${option('', t('chooseCategory'), value.category_id)}${state.meta.categories.map(row => option(row.id, localized(row), value.category_id)).join('')}</select></label>
     <label>${t('location')}<select name="location_id" required>${option('', t('chooseLocation'), value.location_id)}${state.meta.locations.map(row => option(row.id, localized(row), value.location_id)).join('')}</select></label></div>
@@ -209,7 +211,7 @@ function itemDialog(item = null, admin = false) {
     <label>${t('maxDays')}<input name="max_days" type="number" min="1" max="30" value="${value.max_days}" required></label></div>
     <label class="upload-label">${t('photo')}<input name="photo" id="photo-input" type="file" accept="image/png,image/jpeg,image/webp"><small>${t(item?.photo_url ? 'replacePhoto' : 'photoHint')}</small></label>
     <img id="photo-preview" class="photo-preview ${item?.photo_url ? '' : 'hidden'}" src="${item?.photo_url || '/assets/box.svg'}" alt="${t('photo')}">
-    <p class="form-error" role="alert"></p><div class="form-actions">${button(t('cancel'), 'close-dialog', 'button secondary')}<button type="submit" class="button primary">${t(item ? 'saveChanges' : 'publish')}</button></div></form>`, 'listing-dialog');
+    <p class="form-error" role="alert"></p><div class="form-actions">${button(t('cancel'), 'close-dialog', 'button secondary')}<button type="submit" class="button primary">${t(admin ? (item ? 'saveChanges' : 'publish') : 'sendForReview')}</button></div></form>`, 'listing-dialog');
 }
 
 async function detailDialog(id) {
@@ -219,7 +221,7 @@ async function detailDialog(id) {
     <div class="detail-copy"><p class="eyebrow">${escape(categoryName(item))}</p><h2 id="dialog-title">${escape(itemTitle(item.title))}</h2><div class="detail-pills"><span class="free-pill">${t('free')}</span><span class="condition-pill static">${t(item.condition)}</span></div>
     <h3>${t('details')}</h3><p class="item-description">${escape(itemDescription(item))}</p><div class="detail-facts"><div>${icon('pin')}<span>${t('pickup')}<strong>${escape(locationName(item))}</strong></span></div><div>${icon('clock')}<span>${t('lendingPeriod')}<strong>${t('days', { count: item.max_days })}</strong></span></div></div>
     <div class="owner-line"><span class="avatar">${escape(item.owner_name.charAt(0))}</span><div><small>${t('owner')}</small><strong>${escape(item.owner_name)}</strong></div></div>
-    <div class="detail-care"><h3>${t('care')}</h3><p>${t('careText')}</p></div><div class="form-actions">${button(`${icon('heart', item.saved ? 'filled' : '')}${t(item.saved ? 'unsave' : 'save')}`, 'favorite', 'button secondary', `data-id="${item.id}" data-detail="true"`)}${state.user?.id === item.owner_id ? button(t('edit'), 'edit', 'button primary', `data-id="${item.id}"`) : ''}</div>${lendingContent}</div>`, 'detail-dialog');
+    <div class="detail-care"><h3>${t('care')}</h3><p>${t('careText')}</p></div><div class="form-actions">${button(`${icon('heart', item.saved ? 'filled' : '')}${t(item.saved ? 'unsave' : 'save')}`, 'favorite', 'button secondary', `data-id="${item.id}" data-detail="true"`)}${state.user?.id === item.owner_id && item.channel !== 'campus' ? button(t('edit'), 'edit', 'button primary', `data-id="${item.id}"`) : ''}</div>${lendingContent}</div>`, 'detail-dialog');
 }
 
 async function favorite(id, inDetail) {
@@ -243,7 +245,7 @@ async function action(element) {
   if (name === 'login') return authDialog();
   if (name === 'register') return authDialog(true);
   if (name === 'profile') return profileDialog();
-  if (name === 'new') return itemDialog();
+  if (name === 'new') return itemDialog(null, state.user?.role === 'admin');
   if (name === 'demo') {
     dialog.querySelector('[name="email"]').value = 'ayan@borrowbox.test';
     dialog.querySelector('[name="password"]').focus();
@@ -310,6 +312,7 @@ async function fileData(file) {
 document.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.target;
+  if (form.dataset.listingReview) form.dataset.decision = event.submitter?.value;
   if (await wishlist.submit(form) || await lending.submit(form)) return;
   if (form.id === 'search-form') { clearTimeout(searchTimer); return loadItems(); }
   if (!['auth-form', 'profile-form', 'item-form'].includes(form.id)) return;
@@ -329,14 +332,14 @@ document.addEventListener('submit', async event => {
     } else {
       const imageData = await fileData(body.photo); delete body.photo;
       if (imageData) body.imageData = imageData;
-      for (const key of ['category_id', 'location_id', 'max_days', ...(form.dataset.admin === 'true' ? ['owner_id'] : [])]) body[key] = Number(body[key]);
+      for (const key of ['category_id', 'location_id', 'max_days']) body[key] = Number(body[key]);
       const id = form.dataset.id;
       const endpoint = form.dataset.admin === 'true' ? '/api/admin/items' : '/api/items';
-      await api(id ? `${endpoint}/${id}` : endpoint, { method: id ? 'PATCH' : 'POST', body });
+      const { item } = await api(id ? `${endpoint}/${id}` : endpoint, { method: id ? 'PATCH' : 'POST', body });
       closeDialog(); resetFilters();
       const destination = form.dataset.admin === 'true' ? 'admin' : 'mine';
       if (state.view !== destination) location.hash = destination; else render();
-      toast(t(id ? 'itemUpdated' : 'itemPublished'));
+      toast(t(item.publication_status === 'pending' ? 'listingSubmitted' : id ? 'itemUpdated' : 'itemPublished'));
     }
   } catch (error) {
     errorElement.textContent = errorMessage(error.message);
@@ -355,7 +358,7 @@ function navigate() {
   const route = location.hash.slice(1);
   if (['collection', 'main'].includes(route)) return;
   if (dialog.open) closeDialog();
-  const view = ['mine', 'saved', 'about', 'support', 'wishlist', 'bookings', 'notifications', 'admin'].includes(route) ? route : 'explore';
+  const view = ['campus', 'mine', 'saved', 'about', 'support', 'wishlist', 'bookings', 'notifications', 'admin'].includes(route) ? route : 'explore';
   state.searchVersion++;
   if (view !== state.view) resetFilters();
   state.view = view; render();

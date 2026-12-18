@@ -44,5 +44,6 @@ export function runtimeConfig(env = process.env) {
     legacyRedirectOrigin: legacyRedirectOrigin?.origin,
     demo: !production,
     donation: donationConfig(env),
+    campusAdministratorId: env.KBTU_ADMIN_ACCOUNT_ID,
   };
 }

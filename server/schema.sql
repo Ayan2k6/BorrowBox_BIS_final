@@ -123,3 +123,12 @@ CREATE TABLE IF NOT EXISTS wishlist_votes (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   PRIMARY KEY (wish_id, user_id)
 );
+
+CREATE TABLE IF NOT EXISTS listing_publication (
+  item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL CHECK (channel IN ('campus', 'student')),
+  revision INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
+  reason TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS listing_publication_status ON listing_publication(status, item_id);

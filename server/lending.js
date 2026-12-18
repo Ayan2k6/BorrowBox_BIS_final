@@ -154,9 +154,10 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
     }
     const adminItemRoute = /^\/api\/admin\/items\/(\d+)$/.exec(path);
     if (path === '/api/admin/items' && method === 'GET') {
-      sendJson(res, 200, { items: (await db.prepare(`SELECT i.*, u.name AS owner_name,
+      sendJson(res, 200, { items: (await db.prepare(`SELECT i.*, CASE WHEN p.channel = 'campus' THEN 'KBTU' ELSE u.name END AS owner_name,
+        COALESCE(p.channel, 'student') AS channel, COALESCE(p.status, 'approved') AS publication_status,
         EXISTS(SELECT 1 FROM bookings b WHERE b.item_id = i.id) AS has_history
-        FROM items i JOIN users u ON u.id = i.owner_id ORDER BY i.id DESC`).all()) }); return true;
+        FROM items i JOIN users u ON u.id = i.owner_id LEFT JOIN listing_publication p ON p.item_id = i.id ORDER BY i.id DESC`).all()) }); return true;
     }
     if (adminItemRoute && method === 'GET') {
       const item = (await getItem(positiveId(adminItemRoute[1]), user.id));
@@ -174,6 +175,9 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
         if (!(await db.prepare('SELECT id FROM users WHERE id = ?').get(ownerId))) throw new HttpError(400, 'invalid_fields');
         if (existing && ownerId !== existing.owner_id && (await db.prepare('SELECT id FROM bookings WHERE item_id = ?').get(id))) throw new HttpError(409, 'item_has_history');
         const active = body.active === undefined ? existing?.active ?? 1 : Number(body.active);
+        const publication = id && await db.prepare('SELECT status FROM listing_publication WHERE item_id = ?').get(id);
+        if (active && publication && publication.status !== 'approved') throw new HttpError(409, 'listing_needs_review');
+        if (publication?.status === 'pending') throw new HttpError(409, 'listing_needs_review');
         const photo = body.imageData === undefined ? undefined : parsePhoto(body.imageData);
         let resultId = id;
         if (id) (await db.prepare(`UPDATE items SET owner_id = ?, title = ?, description = ?, category_id = ?, location_id = ?,
@@ -181,6 +185,7 @@ export async function lendingRoutes({ db, req, res, path, method, user, signedIn
           .run(ownerId, input.title, input.description, input.category_id, input.location_id, input.condition, input.max_days, active, id));
         else resultId = Number((await db.prepare(`INSERT INTO items (owner_id, title, description, category_id, location_id, condition, max_days, active)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(ownerId, input.title, input.description, input.category_id, input.location_id, input.condition, input.max_days, active)).lastInsertRowid);
+        if (!id) await db.prepare("INSERT INTO listing_publication (item_id, channel, status) VALUES (?, ?, 'approved')").run(resultId, ownerId === user.id ? 'campus' : 'student');
         if (photo !== undefined) {
           (await db.prepare('DELETE FROM item_photos WHERE item_id = ?').run(resultId));
           if (photo) (await db.prepare('INSERT INTO item_photos (item_id, mime_type, bytes) VALUES (?, ?, ?)').run(resultId, photo.mime, photo.bytes));

@@ -79,9 +79,13 @@ test('Turso HTTP: two app connections serialize overlapping approvals; photos, h
   t.after(async () => { for (const app of apps) { await new Promise(resolve => app.server.close(resolve)); await app.db.close(); } });
   const a = await start(), b = await start();
   const owner = a.client(), borrower = a.client(), otherOwnerConnection = b.client();
-  for (const [client,email] of [[owner,'ayan@borrowbox.test'],[borrower,'insar@borrowbox.test'],[otherOwnerConnection,'ayan@borrowbox.test']]) {
-    assert.equal((await client('/api/auth/login','POST',{email,password:'BorrowBox24!'})).status,200);
-  }
+  const ownerCredentials = { email: randomUUID() + '@example.test', password: randomUUID() };
+  const borrowerCredentials = { email: randomUUID() + '@example.test', password: randomUUID() };
+  const registeredOwner = await owner('/api/auth/register', 'POST', { name: 'Student owner', ...ownerCredentials });
+  assert.equal(registeredOwner.status, 201);
+  assert.equal((await borrower('/api/auth/register', 'POST', { name: 'Student borrower', ...borrowerCredentials })).status, 201);
+  assert.equal((await otherOwnerConnection('/api/auth/login', 'POST', ownerCredentials)).status, 200);
+  await a.db.prepare('UPDATE items SET owner_id = ? WHERE id = 1').run(registeredOwner.data.user.id);
   const today = new Date().toISOString().slice(0,10);
   const bookingIds = [];
   for (let i=0;i<2;i++) {
@@ -103,7 +107,25 @@ test('Turso HTTP: two app connections serialize overlapping approvals; photos, h
   assert.ok((await owner(created.data.item.photo_url)).data.equals(Buffer.from(imageData.split(',')[1],'base64')));
   const reopened=await start();
   assert.equal((await reopened.client()(`/api/items/1/reviews`)).data.reviews[0].rating,5);
-  assert.equal((await reopened.client()(created.data.item.photo_url)).status,200);
+  const guest = reopened.client();
+  assert.equal((await guest(created.data.item.photo_url)).status, 404);
+  const admin = reopened.client();
+  const registeredAdmin = await admin('/api/auth/register', 'POST', {
+    name: 'Campus moderator', email: randomUUID() + '@example.test', password: randomUUID(),
+  });
+  assert.equal(registeredAdmin.status, 201);
+  await reopened.db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(registeredAdmin.data.user.id);
+  const queue = await admin('/api/admin/listing-requests');
+  assert.equal(queue.status, 200);
+  const request = queue.data.requests.find(entry => entry.id === created.data.item.id);
+  assert.ok(request);
+  const reviewed = await admin('/api/admin/listing-requests/' + request.id, 'PATCH', {
+    status: 'approved', revision: request.revision,
+  });
+  assert.equal(reviewed.status, 200);
+  const publicPhoto = await guest(created.data.item.photo_url);
+  assert.equal(publicPhoto.status, 200);
+  assert.ok(publicPhoto.data.equals(Buffer.from(imageData.split(',')[1], 'base64')));
   assert.equal((await reopened.db.prepare('PRAGMA foreign_key_check').all()).length,0);
   assert.equal(remote.streams.size,0,'all streams closed');
   assert.ok(remote.calls.some(call=>call.sql==='BEGIN IMMEDIATE'));
