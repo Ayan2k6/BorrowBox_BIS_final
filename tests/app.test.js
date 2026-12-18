@@ -473,3 +473,25 @@ test('proofread dombra migration preserves the original and inventory across a r
   assert.match(catalogDescription(item, 'kk'), /Қазақтың дәстүрлі екі ішекті/);
   await second.close();
 });
+
+test('Gemini uses structured output for missing translations and preserves edited translations', async () => {
+  const draft = { title: 'Микрофон', description: 'Микрофон для записи презентаций.', translations: { source: 'ru', en: { title: 'Microphone' } } };
+  const data = { kk: { title: 'Микрофон', description: 'Таныстырылымдарды жазуға арналған микрофон.' }, en: { description: 'A microphone for recording presentations.' } };
+  let calls = 0;
+  const fetchImpl = async (url, init) => {
+    calls++;
+    assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
+    assert.equal(init.headers['x-goog-api-key'], 'mock-key-only');
+    assert.equal(new URL(url).search, '');
+    const request = JSON.parse(init.body);
+    assert.equal(request.generationConfig.responseMimeType, 'application/json');
+    assert.deepEqual(request.generationConfig.responseJsonSchema.properties.en.required, ['description']);
+    return { ok: true, json: async () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(data) }] } }] }) };
+  };
+  const result = await translateDraft(draft, { geminiKey: 'mock-key-only', fetchImpl });
+  assert.equal(calls, 1);
+  assert.equal(result.en.title, 'Microphone');
+  assert.equal(result.en.description, data.en.description);
+  assert.equal(result.kk.description, data.kk.description);
+  await assert.rejects(translateDraft(draft, { geminiKey: 'mock-key-only', fetchImpl: async () => ({ ok: false, status: 429 }) }), { message: 'translation_limit' });
+});
