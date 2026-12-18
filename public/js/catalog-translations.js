@@ -251,8 +251,14 @@ export function catalogLabel(row, language, prefix = 'name') {
     ?? english ?? row[`${prefix}_ru`] ?? '';
 }
 
-export function catalogTitle(title, language) {
-  return samples.get(title)?.titles[language] ?? seedItems.get(title)?.titles[language] ?? title;
+export function storedTranslations(item) {
+  try { return JSON.parse(item?.translations_json ?? item?.item_translations_json ?? '{}') || {}; }
+  catch { return {}; }
+}
+
+export function catalogTitle(input, language) {
+  const title = typeof input === 'string' ? input : input.title ?? input.item_title;
+  return storedTranslations(input)[language]?.title ?? samples.get(title)?.titles[language] ?? seedItems.get(title)?.titles[language] ?? title;
 }
 
 const notices = {
@@ -274,6 +280,8 @@ function photoCredit(value, language) {
 }
 
 export function catalogDescription(item, language) {
+  const translated = storedTranslations(item)[language]?.description;
+  if (translated != null) return translated;
   const entry = samples.get(item.title);
   if (entry?.descriptions[language]) {
     const [summary, ...credit] = item.description.split('\n\n');

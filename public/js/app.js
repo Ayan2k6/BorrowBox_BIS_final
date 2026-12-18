@@ -3,6 +3,7 @@ import { language, languages, locale, setLanguage, t, errorMessage, localized, i
 import { icon } from './icons.js';
 import { createLendingUI } from './lending-ui.js';
 import { createWishlistUI } from './wishlist-ui.js';
+import { translationFields, bindTranslationForm, prepareTranslations } from './translation-form.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -60,7 +61,7 @@ function hero() {
       <a class="button secondary" href="#explore">${t('studentCatalog')}</a></div>
     <p class="campus-free">${icon('check')}${t('heroNote')}</p></div>
     <div class="campus-showcase" aria-label="${t('heroCard')}">
-      ${photos.map((item, index) => `<figure class="showcase-photo showcase-${index}"><img src="${attr(item.photo_url)}" alt="${attr(itemTitle(item.title))}"><figcaption>${escape(itemTitle(item.title).replace(/^(?:Пример|Example|Үлгі) · /, ''))}</figcaption></figure>`).join('')}
+      ${photos.map((item, index) => `<figure class="showcase-photo showcase-${index}"><img src="${attr(item.photo_url)}" alt="${attr(itemTitle(item))}"><figcaption>${escape(itemTitle(item).replace(/^(?:Пример|Example|Үлгі) · /, ''))}</figcaption></figure>`).join('')}
       ${photos.length ? '' : `<div class="showcase-empty">${icon('box')}<h2>${t('campusCatalog')}</h2></div>`}
     </div></section><section class="campus-steps" aria-label="${t('about')}"><h2>${t('about')}</h2><div class="campus-steps-grid">
       ${[1, 2, 3].map((n, index) => `<article>${icon(['search','clock','check'][index])}<div><h3>${t('step' + n)}</h3><p>${t('step' + n + 'Text')}</p></div></article>`).join('')}
@@ -97,7 +98,7 @@ function catalog() {
 
 function card(item) {
   const image = item.photo_url || `/assets/${item.art}.svg`;
-  const title = itemTitle(item.title);
+  const title = itemTitle(item);
   const publication = item.publication_status;
   return `<article class="item-card ${!item.active ? 'item-paused' : ''}"><div class="card-image art-${attr(item.category_slug)}"><a href="#item-${item.id}" data-action="detail" data-id="${item.id}" aria-label="${attr(`${t('view')}: ${title}`)}"><img src="${attr(image)}" alt="${attr(title)}" loading="lazy"></a>
     ${button(icon('heart', item.saved ? 'filled' : ''), 'favorite', `save-button ${item.saved ? 'is-saved' : ''}`, `data-id="${item.id}" aria-label="${attr(t(item.saved ? 'unsave' : 'save'))}" aria-pressed="${item.saved}"`)}
@@ -218,6 +219,7 @@ function itemDialog(item = null, admin = false) {
   openDialog(`<div class="dialog-heading"><p class="eyebrow">ORTAQ SÖRE / ${t(campus ? 'collectionLabel' : 'shareLabel')}</p><h2 id="dialog-title">${t(campus ? (item ? 'adminEdit' : 'adminNewEquipment') : item ? 'editItem' : 'newItem')}</h2><p>${t(admin ? 'campusCatalogText' : 'listingReviewHelp')}</p></div>
     <form id="item-form" class="stack-form" novalidate data-id="${item?.id || ''}" data-admin="${admin}"><label>${t('title')}<input name="title" value="${attr(value.title || '')}" placeholder="${t('titlePlaceholder')}" maxlength="90" required></label>
     <label>${t('description')}<textarea name="description" rows="4" minlength="15" maxlength="1500" placeholder="${t('descriptionPlaceholder')}" required>${escape(value.description || '')}</textarea></label>
+    ${translationFields(item, admin, escape)}
     <div class="form-row"><label>${t('category')}<select name="category_id" required>${option('', t('chooseCategory'), value.category_id)}${state.meta.categories.map(row => option(row.id, localized(row), value.category_id)).join('')}</select></label>
     <label>${t('location')}<select name="location_id" required>${option('', t('chooseLocation'), value.location_id)}${state.meta.locations.map(row => option(row.id, localized(row), value.location_id)).join('')}</select></label></div>
     <div class="form-row"><label>${t('condition')}<select name="condition">${state.meta.conditions.filter(condition => campus || condition !== 'new').map(condition => option(condition, t(condition), value.condition)).join('')}</select></label>
@@ -226,13 +228,14 @@ function itemDialog(item = null, admin = false) {
     <label class="upload-label">${t('photo')}<input name="photo" id="photo-input" type="file" accept="image/png,image/jpeg,image/webp"><small>${t(item?.photo_url ? 'replacePhoto' : 'photoHint')}</small></label>
     <img id="photo-preview" class="photo-preview ${item?.photo_url ? '' : 'hidden'}" src="${item?.photo_url || '/assets/box.svg'}" alt="${t('photo')}">
     <p class="form-error" role="alert"></p><div class="form-actions">${button(t('cancel'), 'close-dialog', 'button secondary')}<button type="submit" class="button primary">${t(admin ? (item ? 'saveChanges' : 'publish') : 'sendForReview')}</button></div></form>`, 'listing-dialog');
+  bindTranslationForm(dialog.querySelector('#item-form'), item);
 }
 
 async function detailDialog(id) {
   const { item } = await api(`/api/items/${id}`);
   const lendingContent = await lending.detail(item);
-  openDialog(`<div class="detail-art art-${attr(item.category_slug)}"><img src="${attr(item.photo_url || `/assets/${item.art}.svg`)}" alt="${attr(itemTitle(item.title))}"></div>
-    <div class="detail-copy"><p class="eyebrow">${escape(categoryName(item))}</p><h2 id="dialog-title">${escape(itemTitle(item.title))}</h2><div class="detail-pills"><span class="free-pill">${t('free')}</span><span class="condition-pill static">${t(item.condition)}</span></div>
+  openDialog(`<div class="detail-art art-${attr(item.category_slug)}"><img src="${attr(item.photo_url || `/assets/${item.art}.svg`)}" alt="${attr(itemTitle(item))}"></div>
+    <div class="detail-copy"><p class="eyebrow">${escape(categoryName(item))}</p><h2 id="dialog-title">${escape(itemTitle(item))}</h2><div class="detail-pills"><span class="free-pill">${t('free')}</span><span class="condition-pill static">${t(item.condition)}</span></div>
     <h3>${t('details')}</h3><p class="item-description">${escape(itemDescription(item))}</p><div class="detail-facts"><div>${icon('pin')}<span>${t('pickup')}<strong>${escape(locationName(item))}${item.room ? ` · ${escape(item.room)}` : item.format === 'on_site' ? ` · ${t('roomPending')}` : ''}</strong></span></div><div>${icon('clock')}<span>${t('lendingPeriod')}<strong>${item.format === 'on_site' ? t('formatOnSite') : t('days', { count: item.max_days })}</strong></span></div></div>
     <div class="owner-line"><span class="avatar">${escape(item.owner_name.charAt(0))}</span><div><small>${t('owner')}</small><strong>${escape(item.owner_name)}</strong></div></div>
     <div class="detail-care"><h3>${t('care')}</h3><p>${t('careText')}</p></div><div class="form-actions">${button(`${icon('heart', item.saved ? 'filled' : '')}${t(item.saved ? 'unsave' : 'save')}`, 'favorite', 'button secondary', `data-id="${item.id}" data-detail="true"`)}${state.user?.id === item.owner_id && item.channel !== 'campus' ? button(t('edit'), 'edit', 'button primary', `data-id="${item.id}"`) : ''}</div>${lendingContent}</div>`, 'detail-dialog');
@@ -344,6 +347,7 @@ document.addEventListener('submit', async event => {
       const result = await api('/api/me', { method: 'PATCH', body });
       state.user = result.user; closeDialog(); render(); toast(t('profileSaved'));
     } else {
+      await prepareTranslations(form, body);
       const imageData = await fileData(body.photo); delete body.photo;
       if (imageData) body.imageData = imageData;
       for (const key of ['category_id', 'location_id', 'max_days', 'quantity']) if (key in body) body[key] = Number(body[key]);

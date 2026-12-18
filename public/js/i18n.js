@@ -254,6 +254,66 @@ export const messages = {
   },
 };
 
+
+const translationMessages = {
+  "kk": {
+    "translationHeading": "Аудармалар",
+    "sourceLanguage": "Түпнұсқа мәтіннің тілі",
+    "translationAuto": "Жетпейтін аудармаларды автоматты түрде жасау",
+    "translationPrivacy": "Аудару үшін тек жарияланатын атау мен сипаттама MyMemory қызметіне жіберіледі. Жеке деректерді жазбаңыз.",
+    "translationReview": "Аудармаларды қарап шығу және түзету",
+    "translationPreview": "Аудару",
+    "translationCheck": "Автоматты аударманы жарияламас бұрын тексеріп, қажет болса түзетіңіз.",
+    "translationConsent": "Автоматты аударманы қосыңыз.",
+    "translationWorking": "Аударылып жатыр…",
+    "errors": {
+      "translation_failed": "Автоматты аударма уақытша қолжетімсіз. Қайталап көріңіз немесе аудармаларды өзіңіз енгізіңіз. Тек түпнұсқаны сақтау үшін автоматты аударманы өшіріңіз.",
+      "translation_limit": "Бүгінгі тегін аударма лимиті бітті. Аудармаларды өзіңіз енгізіңіз немесе ертең қайталаңыз.",
+      "translation_consent": "Автоматты аудармаға келісім беріңіз.",
+      "translation_changed": "Мәтін өзгерді. Аударманы қайта жасаңыз."
+    }
+  },
+  "en": {
+    "translationHeading": "Translations",
+    "sourceLanguage": "Language of the original text",
+    "translationAuto": "Automatically fill missing translations",
+    "translationPrivacy": "Only the public title and description are sent to MyMemory for translation. Do not enter personal information.",
+    "translationReview": "Review or edit translations",
+    "translationPreview": "Translate",
+    "translationCheck": "Review the machine translations before publishing and correct them if needed.",
+    "translationConsent": "Enable automatic translation first.",
+    "translationWorking": "Translating…",
+    "errors": {
+      "translation_failed": "Automatic translation is temporarily unavailable. Try again or enter translations manually. Turn off automatic translation to save only the original.",
+      "translation_limit": "Today's free translation limit has been reached. Enter translations manually or try again tomorrow.",
+      "translation_consent": "Consent to automatic translation is required.",
+      "translation_changed": "The text changed. Please translate it again."
+    }
+  },
+  "ru": {
+    "translationHeading": "Переводы",
+    "sourceLanguage": "Язык исходного текста",
+    "translationAuto": "Автоматически заполнять недостающие переводы",
+    "translationPrivacy": "Для перевода в MyMemory передаются только публичные название и описание. Не указывайте личные данные.",
+    "translationReview": "Посмотреть и исправить переводы",
+    "translationPreview": "Перевести",
+    "translationCheck": "Проверьте машинный перевод перед публикацией и при необходимости исправьте его.",
+    "translationConsent": "Сначала включите автоперевод.",
+    "translationWorking": "Переводим…",
+    "errors": {
+      "translation_failed": "Автоперевод временно недоступен. Попробуйте ещё раз или введите переводы вручную. Чтобы сохранить только оригинал, отключите автоперевод.",
+      "translation_limit": "Дневной лимит бесплатного перевода исчерпан. Введите переводы вручную или повторите завтра.",
+      "translation_consent": "Необходимо согласие на автоматический перевод.",
+      "translation_changed": "Текст изменился. Переведите его заново."
+    }
+  }
+};
+for (const [lang, copy] of Object.entries(translationMessages)) {
+  const { errors, ...labels } = copy;
+  Object.assign(messages[lang], labels);
+  Object.assign(messages[lang].errors, errors);
+}
+
 const languageKey = 'ortaq_sore_language';
 const selectedLanguage = localStorage.getItem(languageKey) ?? localStorage.getItem('borrowbox_language');
 export let language = languages.includes(selectedLanguage) ? selectedLanguage : 'kk';
